@@ -5,3 +5,4 @@ build/
 *.db-shm
 /mill
 .DS_Store
+.impeccable/hook.cache.json

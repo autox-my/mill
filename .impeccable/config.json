@@ -1,0 +1,18 @@
+{
+  "buildPath": "comp",
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "internal/webui/static/index.html"
+        ],
+        "createdAt": "2026-12-01T07:01:47.785Z",
+        "reason": "agent triaged false positive: .table-wrap delegates inset to child .data-table th/td (padding 10px 12px)"
+      }
+    ]
+  }
+}

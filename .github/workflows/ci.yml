@@ -11,10 +11,29 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+
+      - name: Run gate-config guard
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          bash scripts/gate-guard_test.sh
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE" ]; then
+            bash scripts/gate-guard.sh --base "$PR_BASE"
+          elif [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            bash scripts/gate-guard.sh --base "$PUSH_BEFORE"
+          else
+            bash scripts/gate-guard.sh --base HEAD^
+          fi
 
       - name: Run Go checks, race tests, and cross-compile
         id: check

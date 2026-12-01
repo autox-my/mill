@@ -19,8 +19,9 @@ Run this **read-only** audit (recommended model: **Gemini 4 Argon**) after a sli
 
 Evaluate each lens independently:
 
-1. **Tautological / Redundant Tests:**
+1. **Tautological / Redundant Tests & Public-Seam Discipline:**
    - Do tests exercise real invariants, persistence/migrations, failure paths, and concurrency (`-race`), or do they merely test trivial getters, mock return values, or duplicate existing coverage?
+   - Prefer external black-box tests (`package <pkg>_test`) driving public seams (`domain`, `store`, `httpapi`, `mcp`, `webhooks`, `cmd/mill`) so tests survive internal refactors rather than pinning private helpers.
    - Flag any test that passes even if the production logic under test is inverted or deleted.
 2. **Wasted Tool-Call Loops:**
    - Count repeated identical failures (same command failing ≥ 2 times without diagnosis), sequential single-tool turns where reads/edits could be batched, and redundant re-reads of unchanged files.

@@ -9,6 +9,18 @@
 </head>
 <body>
   <div id="boot-loading" class="boot-loading" role="status">Loading mill…</div>
+  <span id="sr-announcer" class="sr-only" aria-live="polite"></span>
+
+  <section id="boot-error" class="login-shell" aria-labelledby="boot-error-title" hidden>
+    <div class="login-card">
+      <h1 id="boot-error-title" class="wordmark">mill</h1>
+      <p class="login-sub">Cannot reach the mill server. Check that <code>mill serve</code> is running and try again.</p>
+      <p id="boot-error-msg" class="form-error" role="alert"></p>
+      <div class="drawer-actions" style="margin-top: 16px;">
+        <button type="button" id="boot-retry-btn" class="btn-primary">Retry connection</button>
+      </div>
+    </div>
+  </section>
 
   <main id="login-view" class="login-shell" hidden>
     <section class="login-card" aria-labelledby="login-title">
@@ -34,21 +46,26 @@
         </div>
       </div>
       <div class="topbar-controls">
-        <label class="sr-only" for="repo-filter">Filter by repository</label>
-        <select id="repo-filter" class="control-select">
-          <option value="">All repositories</option>
-        </select>
-        <label class="sr-only" for="search-input">Search slices or runs</label>
-        <input id="search-input" class="control-input" type="search" placeholder="Filter ( / )">
         <span id="sync-status" class="sync-status">Synced</span>
         <button type="button" id="sync-retry-btn" class="btn-ghost btn-retry" hidden>Retry</button>
         <button type="button" id="refresh-btn" class="btn-ghost" title="Refresh now">Refresh</button>
+        <span class="topbar-divider" aria-hidden="true"></span>
         <button type="button" id="theme-btn" class="btn-ghost" title="Toggle color theme">Theme</button>
         <button type="button" id="logout-btn" class="btn-ghost">Sign out</button>
       </div>
     </header>
 
     <main class="app-main">
+    <div id="filter-bar" class="filter-bar" role="search" aria-label="Filter slices and runs">
+      <label class="sr-only" for="repo-filter">Filter by repository</label>
+      <select id="repo-filter" class="control-select">
+        <option value="">All repositories</option>
+      </select>
+      <label class="sr-only" for="search-input">Search slices or runs</label>
+      <input id="search-input" class="control-input" type="search" placeholder="Filter by ID, repo, verdict, expired… ( / )">
+      <button type="button" id="clear-filters-btn" class="btn-ghost" hidden>Clear filters</button>
+    </div>
+
     <section id="board-panel" class="panel" role="tabpanel" aria-labelledby="tab-board">
       <div id="exception-bar" class="exception-bar" aria-label="Board status summary"></div>
       <div id="board-grid" class="board-grid"></div>
@@ -81,7 +98,10 @@
     <section id="hotspots-panel" class="panel" role="tabpanel" aria-labelledby="tab-hotspots" hidden>
       <div class="hotspots-head">
         <div>
-          <h2 class="section-title">Observer hotspots</h2>
+          <div class="hotspots-title-row">
+            <h2 class="section-title">Observer hotspots</h2>
+            <span id="hotspots-scope-chip" class="scope-chip">Global · all repos</span>
+          </div>
           <p id="hotspots-meta" class="section-sub">Read-only ledger analysis grounded in exact slice IDs.</p>
         </div>
         <button type="button" id="copy-report-btn" class="btn-primary">Copy report JSON</button>
@@ -181,11 +201,22 @@
       </header>
       <div id="drawer-brief" class="brief-banner"></div>
       <dl id="drawer-meta" class="meta-grid"></dl>
+      <div id="drawer-commands" class="cmd-list" aria-label="Git and CLI commands">
+        <div class="cmd-row">
+          <code id="cmd-checkout-code" class="cmd-code">git fetch &amp;&amp; git checkout …</code>
+          <button type="button" id="copy-checkout-btn" class="btn-primary btn-sm">Copy checkout</button>
+        </div>
+        <div class="cmd-row">
+          <code id="cmd-check-code" class="cmd-code">./scripts/check.sh</code>
+          <button type="button" id="copy-check-btn" class="btn-ghost btn-sm">Copy check.sh</button>
+        </div>
+        <div class="cmd-row">
+          <code id="cmd-claim-code" class="cmd-code">mill slice claim --id … --owner "$USER" --ttl 30m</code>
+          <button type="button" id="copy-claim-cmd" class="btn-ghost btn-sm">Copy claim</button>
+        </div>
+      </div>
       <div class="drawer-actions">
-        <button type="button" id="copy-checkout-btn" class="btn-primary">Copy git checkout</button>
-        <button type="button" id="copy-check-btn" class="btn-ghost">Copy check.sh</button>
-        <button type="button" id="copy-claim-cmd" class="btn-ghost">Copy claim CLI</button>
-        <button type="button" id="copy-branch-btn" class="btn-ghost">Copy branch</button>
+        <button type="button" id="copy-branch-btn" class="btn-ghost btn-sm">Copy branch name</button>
       </div>
       <h3 class="drawer-section-title">Run timeline</h3>
       <div id="drawer-runs" class="run-timeline"></div>

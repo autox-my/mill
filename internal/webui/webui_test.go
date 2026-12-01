@@ -231,3 +231,110 @@ func TestWebUI_RatificationConsoleContract(t *testing.T) {
 		}
 	}
 }
+
+func TestWebUI_TeamCoordinationContract(t *testing.T) {
+	indexBytes, err := staticFS.ReadFile("static/index.html")
+	if err != nil {
+		t.Fatalf("read index.html: %v", err)
+	}
+	cssBytes, err := staticFS.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatalf("read app.css: %v", err)
+	}
+	jsBytes, err := staticFS.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatalf("read app.js: %v", err)
+	}
+
+	index := string(indexBytes)
+	css := string(cssBytes)
+	js := string(jsBytes)
+
+	for _, want := range []string{
+		`id="clear-filters-btn"`,
+		`id="hotspots-scope-chip"`,
+		`Global · all repos`,
+		`id="boot-error"`,
+		`id="boot-retry-btn"`,
+		`id="sr-announcer"`,
+	} {
+		if !strings.Contains(index, want) {
+			t.Errorf("index.html missing team coordination markup %q", want)
+		}
+	}
+	for _, want := range []string{
+		".lane-chevron",
+		".card-lease-expired",
+		".scope-chip",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("app.css missing team coordination rule %q", want)
+		}
+	}
+	for _, want := range []string{
+		"history.replaceState",
+		"URLSearchParams",
+		"card-lease-expired",
+		"urgencyRank",
+		"showBootError",
+		"sr-announcer",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js missing team coordination behavior %q", want)
+		}
+	}
+}
+
+func TestWebUI_TriageBenchContract(t *testing.T) {
+	indexBytes, err := staticFS.ReadFile("static/index.html")
+	if err != nil {
+		t.Fatalf("read index.html: %v", err)
+	}
+	cssBytes, err := staticFS.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatalf("read app.css: %v", err)
+	}
+	jsBytes, err := staticFS.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatalf("read app.js: %v", err)
+	}
+
+	index := string(indexBytes)
+	css := string(cssBytes)
+	js := string(jsBytes)
+
+	for _, want := range []string{
+		`id="filter-bar"`,
+		`id="drawer-commands"`,
+		`id="cmd-checkout-code"`,
+		`id="cmd-claim-code"`,
+	} {
+		if !strings.Contains(index, want) {
+			t.Errorf("index.html missing triage bench markup %q", want)
+		}
+	}
+	for _, want := range []string{
+		".filter-bar",
+		".cmd-list",
+		"position: sticky",
+		"aria-pressed=\"true\"",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("app.css missing triage bench rule %q", want)
+		}
+	}
+	if strings.Contains(js, "--owner <owner>") {
+		t.Error("app.js must not use shell-breaking --owner <owner> placeholder")
+	}
+	for _, want := range []string{
+		`--owner "$USER"`,
+		"quickFilter",
+		"hidden by filters",
+		"aria-pressed",
+		"plural(",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js missing triage bench behavior %q", want)
+		}
+	}
+}

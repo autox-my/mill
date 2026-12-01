@@ -1,0 +1,45 @@
+schema: intentgate.lock/1
+id: 01M8R7ZQ827NP7PQ3R3203CXZN
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 65cd41c4bdc93dd682f7bb7a804f310539a53b4b883116378e77ec68e27045d9
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: Board promotes Ready for human as the primary focal zone alongside In progress and Verify & review, with Backlog and Merged collapsed/secondary and no horizontal overflow at 1024px
+    footprint:
+      - internal/webui/static/index.html
+      - internal/webui/static/app.css
+      - internal/webui/static/app.js
+  - id: C2
+    text: Board displays a slim repo-filtered exception bar while cumulative KPIs (pass rate, avg cycle time, total spend, amendments, findings) live in Hotspots with titled tables and clickable pattern slice IDs
+    footprint:
+      - internal/webui/static/index.html
+      - internal/webui/static/app.css
+      - internal/webui/static/app.js
+  - id: C3
+    text: Slice Detail drawer renders a Ratification Brief with highlighted merge risk, human-readable run timeline durations/metrics, and copyable git checkout / check.sh / claim CLI commands
+    footprint:
+      - internal/webui/static/index.html
+      - internal/webui/static/app.css
+      - internal/webui/static/app.js
+  - id: C4
+    text: Routine low-risk and pending card pills are suppressed, Theme toggle works on first click in OS dark mode, and go test ./internal/webui/... passes
+    footprint:
+      - internal/webui/static/app.css
+      - internal/webui/static/app.js
+      - internal/webui/webui_test.go
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-01T07:26:55Z"
+  method: cli-confirm
+  review_duration_ms: 13970
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:c5eb9415f3e263a1a13844b371d344947d71f7b2f6d1d0d9546da2c3c4e2fc9d

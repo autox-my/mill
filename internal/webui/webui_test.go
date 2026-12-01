@@ -83,3 +83,151 @@ func TestBoardAppHTML_InlinesAssetsAndBootstrap(t *testing.T) {
 		t.Error("expected no bootstrap assignment when bootstrap is nil")
 	}
 }
+
+func TestWebUI_HardenedContract(t *testing.T) {
+	indexBytes, err := staticFS.ReadFile("static/index.html")
+	if err != nil {
+		t.Fatalf("read index.html: %v", err)
+	}
+	cssBytes, err := staticFS.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatalf("read app.css: %v", err)
+	}
+	jsBytes, err := staticFS.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatalf("read app.js: %v", err)
+	}
+
+	index := string(indexBytes)
+	css := string(cssBytes)
+	js := string(jsBytes)
+
+	for _, want := range []string{`id="boot-loading"`, `id="sync-retry-btn"`} {
+		if !strings.Contains(index, want) {
+			t.Errorf("index.html missing hardened element %q", want)
+		}
+	}
+	for _, want := range []string{".sync-status.is-error", ":disabled"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("app.css missing hardened rule %q", want)
+		}
+	}
+	if strings.Contains(js, "claude@mac") {
+		t.Error("app.js must not hardcode claude@mac in claim CLI")
+	}
+	for _, want := range []string{
+		"Invalid API token",
+		"Static snapshot",
+		"copyWithFeedback",
+		"data-slice-id",
+		`drawer.open`,
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js missing hardened behavior %q", want)
+		}
+	}
+}
+
+func TestWebUI_AccessibilityContract(t *testing.T) {
+	indexBytes, err := staticFS.ReadFile("static/index.html")
+	if err != nil {
+		t.Fatalf("read index.html: %v", err)
+	}
+	cssBytes, err := staticFS.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatalf("read app.css: %v", err)
+	}
+	jsBytes, err := staticFS.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatalf("read app.js: %v", err)
+	}
+
+	index := string(indexBytes)
+	css := string(cssBytes)
+	js := string(jsBytes)
+
+	for _, want := range []string{
+		`role="tablist"`,
+		`role="tab"`,
+		`aria-selected="true"`,
+		`aria-controls="board-panel"`,
+		`role="tabpanel"`,
+		`aria-labelledby="tab-board"`,
+		`<h1 class="wordmark">mill</h1>`,
+		`<main class="app-main">`,
+	} {
+		if !strings.Contains(index, want) {
+			t.Errorf("index.html missing a11y markup %q", want)
+		}
+	}
+	if strings.Contains(index, `id="sync-status" class="sync-status" aria-live="polite"`) {
+		t.Error("index.html must not put aria-live=\"polite\" on routine 10s #sync-status")
+	}
+	if !strings.Contains(css, ":focus-visible") {
+		t.Error("app.css missing :focus-visible keyboard focus styles")
+	}
+	for _, want := range []string{
+		`"aria-selected"`,
+		`"ArrowRight"`,
+		`setAttribute("role", "alert")`,
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js missing a11y behavior %q", want)
+		}
+	}
+}
+
+func TestWebUI_RatificationConsoleContract(t *testing.T) {
+	indexBytes, err := staticFS.ReadFile("static/index.html")
+	if err != nil {
+		t.Fatalf("read index.html: %v", err)
+	}
+	cssBytes, err := staticFS.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatalf("read app.css: %v", err)
+	}
+	jsBytes, err := staticFS.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatalf("read app.js: %v", err)
+	}
+
+	index := string(indexBytes)
+	css := string(cssBytes)
+	js := string(jsBytes)
+
+	for _, want := range []string{
+		`id="exception-bar"`,
+		`id="board-secondary"`,
+		`id="drawer-brief"`,
+		`id="copy-checkout-btn"`,
+		`id="copy-check-btn"`,
+		`Hotspot slices`,
+		`Recurring failure patterns`,
+		`Model &amp; harness telemetry`,
+	} {
+		if !strings.Contains(index, want) {
+			t.Errorf("index.html missing ratification console markup %q", want)
+		}
+	}
+	for _, want := range []string{
+		".exception-bar",
+		".board-secondary",
+		".brief-banner",
+		"::selection",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("app.css missing ratification console rule %q", want)
+		}
+	}
+	for _, want := range []string{
+		"prefers-color-scheme: dark",
+		"renderExceptionBar",
+		"git fetch && git checkout",
+		"./scripts/check.sh",
+		"formatDuration(r.duration_sec)",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js missing ratification console behavior %q", want)
+		}
+	}
+}

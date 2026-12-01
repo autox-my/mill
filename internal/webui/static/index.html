@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
+  <div id="boot-loading" class="boot-loading" role="status">Loading mill…</div>
+
   <main id="login-view" class="login-shell" hidden>
     <section class="login-card" aria-labelledby="login-title">
       <h1 id="login-title" class="wordmark">mill</h1>
@@ -16,7 +18,7 @@
         <label class="field-label" for="token-input">API token</label>
         <input id="token-input" name="token" type="password" autocomplete="current-password" required placeholder="MILL_API_TOKEN">
         <p id="login-error" class="form-error" role="alert" hidden></p>
-        <button type="submit" class="btn-primary">Sign in</button>
+        <button type="submit" id="login-submit" class="btn-primary">Sign in</button>
       </form>
     </section>
   </main>
@@ -24,12 +26,12 @@
   <div id="app-view" class="app-shell" hidden>
     <header class="topbar">
       <div class="topbar-left">
-        <span class="wordmark">mill</span>
-        <nav class="view-tabs" aria-label="Primary views">
-          <button type="button" class="tab-btn is-active" data-view="board">Board</button>
-          <button type="button" class="tab-btn" data-view="ledger">Ledger</button>
-          <button type="button" class="tab-btn" data-view="hotspots">Hotspots</button>
-        </nav>
+        <h1 class="wordmark">mill</h1>
+        <div class="view-tabs" role="tablist" aria-label="Primary views">
+          <button type="button" id="tab-board" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="board-panel" tabindex="0" data-view="board">Board</button>
+          <button type="button" id="tab-ledger" class="tab-btn" role="tab" aria-selected="false" aria-controls="ledger-panel" tabindex="-1" data-view="ledger">Ledger</button>
+          <button type="button" id="tab-hotspots" class="tab-btn" role="tab" aria-selected="false" aria-controls="hotspots-panel" tabindex="-1" data-view="hotspots">Hotspots</button>
+        </div>
       </div>
       <div class="topbar-controls">
         <label class="sr-only" for="repo-filter">Filter by repository</label>
@@ -38,45 +40,22 @@
         </select>
         <label class="sr-only" for="search-input">Search slices or runs</label>
         <input id="search-input" class="control-input" type="search" placeholder="Filter ( / )">
-        <span id="sync-status" class="sync-status" aria-live="polite">Synced</span>
+        <span id="sync-status" class="sync-status">Synced</span>
+        <button type="button" id="sync-retry-btn" class="btn-ghost btn-retry" hidden>Retry</button>
         <button type="button" id="refresh-btn" class="btn-ghost" title="Refresh now">Refresh</button>
         <button type="button" id="theme-btn" class="btn-ghost" title="Toggle color theme">Theme</button>
         <button type="button" id="logout-btn" class="btn-ghost">Sign out</button>
       </div>
     </header>
 
-    <section class="kpi-strip" aria-label="Telemetry summary">
-      <div class="kpi-card">
-        <span class="kpi-label">Active slices</span>
-        <strong id="kpi-slices" class="kpi-value">0</strong>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Check pass rate</span>
-        <strong id="kpi-pass-rate" class="kpi-value">—</strong>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Amendments</span>
-        <strong id="kpi-amendments" class="kpi-value">0</strong>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Footprint findings</span>
-        <strong id="kpi-findings" class="kpi-value">0</strong>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Avg cycle time</span>
-        <strong id="kpi-cycle-time" class="kpi-value">—</strong>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Total spend</span>
-        <strong id="kpi-spend" class="kpi-value">$0.00</strong>
-      </div>
-    </section>
-
-    <section id="board-panel" class="panel" aria-label="Slice board">
+    <main class="app-main">
+    <section id="board-panel" class="panel" role="tabpanel" aria-labelledby="tab-board">
+      <div id="exception-bar" class="exception-bar" aria-label="Board status summary"></div>
       <div id="board-grid" class="board-grid"></div>
+      <div id="board-secondary" class="board-secondary"></div>
     </section>
 
-    <section id="ledger-panel" class="panel" aria-label="Run ledger" hidden>
+    <section id="ledger-panel" class="panel" role="tabpanel" aria-labelledby="tab-ledger" hidden>
       <div class="table-wrap">
         <table class="data-table">
           <thead>
@@ -99,7 +78,7 @@
       </div>
     </section>
 
-    <section id="hotspots-panel" class="panel" aria-label="Observer hotspots" hidden>
+    <section id="hotspots-panel" class="panel" role="tabpanel" aria-labelledby="tab-hotspots" hidden>
       <div class="hotspots-head">
         <div>
           <h2 class="section-title">Observer hotspots</h2>
@@ -107,52 +86,88 @@
         </div>
         <button type="button" id="copy-report-btn" class="btn-primary">Copy report JSON</button>
       </div>
-      <div class="hotspots-grid">
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Slice</th>
-                <th>Title</th>
-                <th class="num">Runs</th>
-                <th class="num">Red</th>
-                <th class="num">Amendments</th>
-                <th class="num">Findings</th>
-              </tr>
-            </thead>
-            <tbody id="hotspots-tbody"></tbody>
-          </table>
+      <section class="kpi-strip" aria-label="Global telemetry summary">
+        <div class="kpi-card">
+          <span class="kpi-label">Total slices</span>
+          <strong id="kpi-slices" class="kpi-value">0</strong>
         </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Failure pattern</th>
-                <th class="num">Count</th>
-                <th>Slices</th>
-              </tr>
-            </thead>
-            <tbody id="patterns-tbody"></tbody>
-          </table>
+        <div class="kpi-card">
+          <span class="kpi-label">Check pass rate</span>
+          <strong id="kpi-pass-rate" class="kpi-value">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Amendments</span>
+          <strong id="kpi-amendments" class="kpi-value">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Footprint findings</span>
+          <strong id="kpi-findings" class="kpi-value">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Avg cycle time</span>
+          <strong id="kpi-cycle-time" class="kpi-value">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Total spend</span>
+          <strong id="kpi-spend" class="kpi-value">$0.00</strong>
+        </div>
+      </section>
+      <div class="hotspots-grid">
+        <div>
+          <h3 class="table-heading">Hotspot slices</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Slice</th>
+                  <th>Title</th>
+                  <th class="num">Runs</th>
+                  <th class="num">Red</th>
+                  <th class="num">Amendments</th>
+                  <th class="num">Findings</th>
+                </tr>
+              </thead>
+              <tbody id="hotspots-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3 class="table-heading">Recurring failure patterns</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Failure pattern</th>
+                  <th class="num">Count</th>
+                  <th>Slices</th>
+                </tr>
+              </thead>
+              <tbody id="patterns-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
-      <div class="table-wrap telemetry-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Scope</th>
-              <th>Key</th>
-              <th class="num">Runs</th>
-              <th class="num">Green rate</th>
-              <th class="num">Avg dur</th>
-              <th class="num">Tokens</th>
-              <th class="num">Spend</th>
-            </tr>
-          </thead>
-          <tbody id="telemetry-tbody"></tbody>
-        </table>
+      <div class="telemetry-wrap">
+        <h3 class="table-heading">Model &amp; harness telemetry</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Scope</th>
+                <th>Key</th>
+                <th class="num">Runs</th>
+                <th class="num">Green rate</th>
+                <th class="num">Avg dur</th>
+                <th class="num">Tokens</th>
+                <th class="num">Spend</th>
+              </tr>
+            </thead>
+            <tbody id="telemetry-tbody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
+    </main>
   </div>
 
   <dialog id="slice-drawer" class="drawer" aria-labelledby="drawer-id">
@@ -164,8 +179,11 @@
         </div>
         <button type="button" id="drawer-close" class="btn-ghost" aria-label="Close details">Close</button>
       </header>
+      <div id="drawer-brief" class="brief-banner"></div>
       <dl id="drawer-meta" class="meta-grid"></dl>
       <div class="drawer-actions">
+        <button type="button" id="copy-checkout-btn" class="btn-primary">Copy git checkout</button>
+        <button type="button" id="copy-check-btn" class="btn-ghost">Copy check.sh</button>
         <button type="button" id="copy-claim-cmd" class="btn-ghost">Copy claim CLI</button>
         <button type="button" id="copy-branch-btn" class="btn-ghost">Copy branch</button>
       </div>

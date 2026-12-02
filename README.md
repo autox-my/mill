@@ -41,7 +41,7 @@ When `MILL_URL` and `MILL_API_TOKEN` are set, `mill mcp` and all CLI client comm
 {
   "mcpServers": {
     "mill": {
-      "command": "/Users/fd/.local/bin/mill",
+      "command": "/usr/local/bin/mill",
       "args": ["mcp"],
       "env": {
         "MILL_URL": "https://mill.example.ts.net",

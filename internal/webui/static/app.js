@@ -80,7 +80,7 @@ async function apiFetch(path, opts = {}) {
   });
   if (res.status === 401) {
     if (!skipAuthRedirect) {
-      showLogin();
+      showLogin("Session expired. Sign in again to continue.");
       const err = new Error("unauthorized");
       err.status = 401;
       throw err;
@@ -118,7 +118,7 @@ function showBootError(msg) {
   if (box) box.hidden = false;
 }
 
-function showLogin() {
+function showLogin(reason = "") {
   hideBootLoading();
   stopPolling();
   state.authenticated = false;
@@ -126,6 +126,11 @@ function showLogin() {
   if (bootErr) bootErr.hidden = true;
   const drawer = el("slice-drawer");
   if (drawer && drawer.open) drawer.close();
+  const errEl = el("login-error");
+  if (errEl) {
+    errEl.textContent = reason;
+    errEl.hidden = !reason;
+  }
   el("app-view").hidden = true;
   el("login-view").hidden = false;
   el("token-input").focus();
@@ -267,8 +272,9 @@ function syncFilterControls() {
   const clearBtn = el("clear-filters-btn");
   if (filterBar) filterBar.hidden = isHotspots;
   if (clearBtn) {
+    const activeQuick = state.view === "board" ? state.quickFilter : "";
     const hasFilter = Boolean(
-      (repoSel && repoSel.value) || (searchEl && searchEl.value.trim()) || state.quickFilter
+      (repoSel && repoSel.value) || (searchEl && searchEl.value.trim()) || activeQuick
     );
     clearBtn.hidden = isHotspots || !hasFilter;
   }
@@ -474,7 +480,22 @@ function renderLedger() {
     const sl = sliceMap.get(r.slice_id);
     if (repo && (!sl || sl.repo !== repo)) continue;
     if (query) {
-      const hay = [r.slice_id, r.harness, r.model, r.phase, r.verdict, r.notes].join(" ").toLowerCase();
+      const hay = [
+        `#${r.id}`,
+        String(r.id),
+        r.slice_id,
+        sl ? sl.repo : "",
+        sl ? sl.title : "",
+        sl && isLeaseExpired(sl) ? "expired" : "",
+        r.harness,
+        r.model,
+        r.phase,
+        r.verdict,
+        r.notes,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
       if (!hay.includes(query)) continue;
     }
     const tr = node("tr");
@@ -836,35 +857,47 @@ async function refreshAll() {
   if (retryBtn) retryBtn.hidden = true;
   statusEl.textContent = "Syncing…";
   try {
-    const [stats, slices, runs, report] = await Promise.all([
+    const labels = ["stats", "slices", "runs", "observer"];
+    const results = await Promise.allSettled([
       apiFetch("/stats"),
       apiFetch("/slices"),
       apiFetch("/runs?limit=100"),
       apiFetch("/observer/report?limit=100"),
     ]);
     if (!state.authenticated) return;
-    state.stats = stats;
-    state.slices = slices || [];
-    state.runs = runs || [];
-    state.report = report;
-    state.lastSyncedAt = new Date().toLocaleTimeString();
-    syncRepoOptions();
-    renderActiveView();
-    if (state.pendingSliceId) {
-      const target = state.slices.find((s) => s.id === state.pendingSliceId);
-      state.pendingSliceId = null;
-      if (target) openSliceDrawer(target, { skipURLSync: true });
-    } else {
-      await syncOpenDrawer();
+
+    const failed = [];
+    if (results[0].status === "fulfilled") state.stats = results[0].value;
+    else if (results[0].reason?.message !== "unauthorized") failed.push(labels[0]);
+    if (results[1].status === "fulfilled") state.slices = results[1].value || [];
+    else if (results[1].reason?.message !== "unauthorized") failed.push(labels[1]);
+    if (results[2].status === "fulfilled") state.runs = results[2].value || [];
+    else if (results[2].reason?.message !== "unauthorized") failed.push(labels[2]);
+    if (results[3].status === "fulfilled") state.report = results[3].value;
+    else if (results[3].reason?.message !== "unauthorized") failed.push(labels[3]);
+
+    const anyFulfilled = results.some((r) => r.status === "fulfilled");
+    if (anyFulfilled) {
+      state.lastSyncedAt = new Date().toLocaleTimeString();
+      syncRepoOptions();
+      renderActiveView();
+      if (state.pendingSliceId) {
+        const target = state.slices.find((s) => s.id === state.pendingSliceId);
+        state.pendingSliceId = null;
+        if (target) openSliceDrawer(target, { skipURLSync: true });
+      } else {
+        await syncOpenDrawer();
+      }
     }
-    statusEl.textContent = `Synced ${state.lastSyncedAt}`;
-  } catch (err) {
-    if (err.message !== "unauthorized") {
+
+    if (failed.length > 0) {
       statusEl.classList.add("is-error");
       statusEl.setAttribute("role", "alert");
       const suffix = state.lastSyncedAt ? ` · last synced ${state.lastSyncedAt}` : "";
-      statusEl.textContent = `Sync failed (${err.message})${suffix}`;
+      statusEl.textContent = `Sync issue (${failed.join(", ")})${suffix}`;
       if (retryBtn) retryBtn.hidden = false;
+    } else if (anyFulfilled) {
+      statusEl.textContent = `Synced ${state.lastSyncedAt}`;
     }
   } finally {
     state.syncing = false;

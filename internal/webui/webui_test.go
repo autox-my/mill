@@ -338,3 +338,29 @@ func TestWebUI_TriageBenchContract(t *testing.T) {
 		}
 	}
 }
+
+func TestWebUI_CraftBarQuickWins(t *testing.T) {
+	cssBytes, err := staticFS.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatalf("read app.css: %v", err)
+	}
+	jsBytes, err := staticFS.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatalf("read app.js: %v", err)
+	}
+	css := string(cssBytes)
+	js := string(jsBytes)
+
+	if !strings.Contains(css, "--amber: #9a3412;") {
+		t.Error("app.css light-mode --amber must be #9a3412 for WCAG AA contrast")
+	}
+	for _, want := range []string{
+		"Session expired. Sign in again to continue.",
+		"Promise.allSettled",
+		`#${r.id}`,
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js missing craft quick-win %q", want)
+		}
+	}
+}

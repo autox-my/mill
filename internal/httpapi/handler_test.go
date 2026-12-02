@@ -12,6 +12,7 @@ import (
 	"github.com/autox-my/mill/internal/httpapi"
 	"github.com/autox-my/mill/internal/store"
 	"github.com/autox-my/mill/internal/webhooks"
+	"github.com/autox-my/mill/internal/webui"
 )
 
 const testToken = "test-secret-token-value"
@@ -560,5 +561,44 @@ func TestWebhooks_MountedRoute(t *testing.T) {
 	h.ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusOK || !strings.Contains(rec2.Body.String(), `"duplicate"`) {
 		t.Fatalf("duplicate pulse webhook got %d %s", rec2.Code, rec2.Body.String())
+	}
+}
+
+func TestUI_ServesEmbeddedAssetsWithoutAuth(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open memory store: %v", err)
+	}
+	defer st.Close()
+
+	h := httpapi.NewHandlerWithConfig(httpapi.Config{
+		Store:     st,
+		APIToken:  testToken,
+		UIHandler: webui.Handler(),
+	})
+
+	for _, tc := range []struct {
+		path     string
+		wantType string
+	}{
+		{"/", "text/html"},
+		{"/assets/app.js", "javascript"},
+		{"/assets/app.css", "text/css"},
+	} {
+		rec := doReq(t, h, http.MethodGet, tc.path, "", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("unauth GET %s: got status %d (%s), want 200", tc.path, rec.Code, rec.Body.String())
+		}
+		if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, tc.wantType) {
+			t.Fatalf("GET %s Content-Type = %q, want substring %q", tc.path, ct, tc.wantType)
+		}
+		if rec.Body.Len() == 0 {
+			t.Fatalf("GET %s returned empty body", tc.path)
+		}
+	}
+
+	// API routes must remain protected.
+	if rec := doReq(t, h, http.MethodGet, "/slices", "", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth GET /slices: got %d, want 401", rec.Code)
 	}
 }

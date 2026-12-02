@@ -1,0 +1,26 @@
+schema: intentgate.lock/1
+id: 01M8TAJMD4CF3ZYH5QN9Q4SAKQ
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 537e8eec754488ca7408de795b3f9019b80570ea9a3c66989c2724e828db8693
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: httpapi mounts GET /assets/ to UIHandler so /assets/app.js and /assets/app.css return 200 without auth while API routes remain protected
+    footprint:
+      - internal/httpapi/handler.go
+      - internal/httpapi/handler_test.go
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T02:50:41Z"
+  method: cli-confirm
+  review_duration_ms: 11038
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:4e177d1b8e24340e0c985fc9cc5a0731a725b8929390bfd1ed03836deebf1da0

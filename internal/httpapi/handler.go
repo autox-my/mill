@@ -87,7 +87,7 @@ func NewHandlerWithConfig(cfg Config) http.Handler {
 	rootMux.HandleFunc("GET /auth/session", s.handleAuthSession)
 	if cfg.UIHandler != nil {
 		rootMux.Handle("GET /{$}", cfg.UIHandler)
-		rootMux.Handle("GET /static/", cfg.UIHandler)
+		rootMux.Handle("GET /assets/", cfg.UIHandler)
 	}
 	if cfg.WebhookHandler != nil {
 		rootMux.Handle("POST /webhooks/", cfg.WebhookHandler)

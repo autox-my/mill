@@ -101,13 +101,13 @@
 }
 
 @keyframes mill-sheet-in {
-  from { transform: translateX(20px); opacity: 0.92; }
-  to { transform: translateX(0); opacity: 1; }
+  from { scale: 0.97; opacity: 0; }
+  to { scale: 1; opacity: 1; }
 }
 
 @keyframes mill-sheet-out {
-  from { transform: translateX(0); opacity: 1; }
-  to { transform: translateX(20px); opacity: 0; }
+  from { scale: 1; opacity: 1; }
+  to { scale: 0.97; opacity: 0; }
 }
 
 .mill-sheet-overlay[data-state="open"] {

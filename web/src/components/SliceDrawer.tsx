@@ -88,7 +88,7 @@ export function SliceDrawer({
     <Sheet open={Boolean(slice)} onOpenChange={(open) => !open && onClose()}>
       {slice && (
         <SheetContent>
-            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-4">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-4">
               <div className="min-w-0">
                 <SheetTitle className="m-0 font-mono text-[18px] font-semibold text-[var(--ink)]">
                   {slice.id}
@@ -98,17 +98,18 @@ export function SliceDrawer({
                 </SheetDescription>
               </div>
               <SheetClose asChild>
-                <Button variant="ghost" size="sm" aria-label="Close details">
+                <Button variant="ghost" size="sm" aria-label="Close details" className="shrink-0">
                   Close
                 </Button>
               </SheetClose>
             </div>
 
-            <div className="grid gap-4 p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-6">
+              <div className="grid min-w-0 grid-cols-1 gap-4 [&>*]:min-w-0">
               {/* Ratification brief banner */}
               <div
                 className={cn(
-                  "flex flex-wrap items-center justify-between gap-2 rounded-[6px] border px-3.5 py-3",
+                  "flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-[6px] border px-3.5 py-3",
                   isHighRisk
                     ? "border-[var(--red)] bg-[var(--red-bg)]"
                     : "border-[var(--border)] bg-[var(--surface-subtle)]"
@@ -121,7 +122,7 @@ export function SliceDrawer({
                 </div>
                 <span
                   className={cn(
-                    "text-[13px]",
+                    "min-w-0 break-words text-[13px]",
                     isHighRisk ? "font-medium text-[var(--red)]" : "text-[var(--muted)]"
                   )}
                 >
@@ -134,11 +135,11 @@ export function SliceDrawer({
               </div>
 
               {/* Metadata */}
-              <dl className="m-0 grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 rounded-[6px] bg-[var(--surface-subtle)] p-3 text-[13px]">
+              <dl className="m-0 grid min-w-0 grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-[6px] bg-[var(--surface-subtle)] p-3 text-[13px]">
                 <dt className="text-[var(--muted)]">Repository</dt>
-                <dd className="m-0 break-words font-mono">{slice.repo}</dd>
+                <dd className="m-0 min-w-0 break-words font-mono">{slice.repo}</dd>
                 <dt className="text-[var(--muted)]">Branch</dt>
-                <dd className="m-0 flex flex-wrap items-center justify-between gap-2 break-words font-mono">
+                <dd className="m-0 flex min-w-0 flex-wrap items-center justify-between gap-2 break-words font-mono">
                   <span className="min-w-0 break-all">{slice.branch || "—"}</span>
                   {hasBranch && (
                     <InlineCopyButton
@@ -150,17 +151,17 @@ export function SliceDrawer({
                   )}
                 </dd>
                 <dt className="text-[var(--muted)]">Intent lock</dt>
-                <dd className="m-0 break-words font-mono">{slice.intent_lock || "—"}</dd>
+                <dd className="m-0 min-w-0 break-all font-mono">{slice.intent_lock || "—"}</dd>
                 <dt className="text-[var(--muted)]">Claims</dt>
-                <dd className="m-0 break-words font-mono">{(slice.claims ?? []).join(", ") || "—"}</dd>
+                <dd className="m-0 min-w-0 break-words font-mono">{(slice.claims ?? []).join(", ") || "—"}</dd>
                 <dt className="text-[var(--muted)]">Lease</dt>
-                <dd className="m-0 break-words font-mono">
+                <dd className="m-0 min-w-0 break-words font-mono">
                   {lease?.text} (attempt {slice.attempt})
                 </dd>
               </dl>
 
               {/* Unified Git & CLI command bench */}
-              <div className="grid gap-2" aria-label="Git and CLI commands">
+              <div className="grid min-w-0 grid-cols-1 gap-2" aria-label="Git and CLI commands">
                 <CommandRow
                   code={checkoutCmd}
                   copyText={hasBranch ? checkoutCmd : ""}
@@ -224,26 +225,26 @@ export function SliceDrawer({
                 ) : runs.length === 0 ? (
                   <p className="text-[13px] text-[var(--muted)]">No runs recorded for this slice.</p>
                 ) : (
-                  <div className="grid gap-2">
+                  <div className="grid min-w-0 grid-cols-1 gap-2">
                     {runs.map((r) => {
                       const t = formatRunTime(r.created_at);
                       return (
                         <div
                           key={r.id}
-                          className="grid gap-1 rounded-[6px] border border-[var(--border)] px-3 py-2.5"
+                          className="grid min-w-0 gap-1 rounded-[6px] border border-[var(--border)] px-3 py-2.5"
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-mono text-[13px]">
+                          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                            <span className="min-w-0 break-words font-mono text-[13px]">
                               #{r.id} · {r.harness} ({r.phase})
                             </span>
-                            <div className="flex items-center gap-2">
+                            <div className="flex shrink-0 items-center gap-2">
                               <span title={t.full} className="font-mono text-[12px] text-[var(--muted)]">
                                 {t.short}
                               </span>
                               <VerdictBadge verdict={r.verdict} />
                             </div>
                           </div>
-                          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[var(--muted)]">
+                          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[12px] text-[var(--muted)]">
                             <span className="font-mono">{formatDuration(r.duration_sec)}</span>
                             {r.model && <span className="font-mono">{r.model}</span>}
                             {r.amendments > 0 && (
@@ -260,12 +261,17 @@ export function SliceDrawer({
                               <span className="font-mono">req diff: {r.req_diff_direction}</span>
                             )}
                           </div>
-                          {r.notes && <div className="break-words text-[13px]">{r.notes}</div>}
+                          {r.notes && (
+                            <div className="min-w-0 break-words [overflow-wrap:anywhere] text-[13px]">
+                              {r.notes}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
                   </div>
                 )}
+              </div>
               </div>
             </div>
           </SheetContent>
@@ -373,10 +379,10 @@ function CommandRow({
   };
 
   return (
-    <div className="flex items-center justify-between gap-2.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5">
+    <div className="flex min-w-0 items-center justify-between gap-2.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5">
       <code
         ref={codeRef}
-        className="min-w-0 overflow-x-auto font-mono text-[12px] whitespace-nowrap text-[var(--ink)]"
+        className="min-w-0 flex-1 overflow-x-auto font-mono text-[12px] whitespace-nowrap text-[var(--ink)]"
       >
         {code}
       </code>

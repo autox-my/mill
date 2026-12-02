@@ -1,0 +1,32 @@
+schema: intentgate.lock/1
+id: 01M8TDJHMNHA152KM7XKZJ7AF8
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 9b32176227996a33d73eefee8a1d243bb5b836a2c52b1e57da5f2f4e3c2b64e9
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: AGENTS.md includes the Be Empirical (Prove Every Slice) standing rule under Post-Build Editor Gate
+    footprint:
+      - AGENTS.md
+  - id: C2
+    text: SliceDrawer renders as a centered floating card with min-w-0 containment so long branches, commands, and red run notes never clip horizontally, and dist bundle is rebuilt
+    footprint:
+      - web/src/components/SliceDrawer.tsx
+      - web/src/components/ui/sheet.tsx
+      - web/src/index.css
+      - internal/webui/dist/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T03:43:04Z"
+  method: cli-confirm
+  review_duration_ms: 6544
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:1d3c860fc00f79ac75078bb7e6caf4330bf93a69ea24441e7d862a05e07af6a1

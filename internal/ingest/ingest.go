@@ -12,9 +12,12 @@ import (
 	"github.com/autox-my/mill/internal/domain"
 )
 
-var branchSlicePattern = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(s-\d+)(?:$|[^a-z0-9])`)
+var (
+	branchSlicePattern = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])([a-z]{1,4}-\d+)(?:$|[^a-z0-9])`)
+	textSlicePattern   = regexp.MustCompile(`(?:^|[^A-Za-z0-9])([A-Z]{1,4}-\d+)(?:$|[^A-Za-z0-9])`)
+)
 
-// ExtractSliceIDFromBranch extracts a canonical slice ID (e.g. "S-01") from a branch name
+// ExtractSliceIDFromBranch extracts a canonical slice ID (e.g. "S-01", "PP-12") from a branch name
 // such as "feature/s-01-slice-board". Returns ("", false) if no slice token is found.
 func ExtractSliceIDFromBranch(branch string) (string, bool) {
 	m := branchSlicePattern.FindStringSubmatch(strings.TrimSpace(branch))
@@ -22,6 +25,16 @@ func ExtractSliceIDFromBranch(branch string) (string, bool) {
 		return "", false
 	}
 	return strings.ToUpper(m[1]), true
+}
+
+// ExtractSliceIDFromText extracts an uppercase slice ID (e.g. "PP-12", "S-04") from free-form text
+// such as a commit message or workflow title, avoiding lowercase false positives like "utf-8".
+func ExtractSliceIDFromText(text string) (string, bool) {
+	m := textSlicePattern.FindStringSubmatch(strings.TrimSpace(text))
+	if len(m) < 2 {
+		return "", false
+	}
+	return m[1], true
 }
 
 // ResolveSliceID resolves an explicit slice ID or falls back to extracting one from branch.

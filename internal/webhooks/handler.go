@@ -28,6 +28,8 @@ const (
 	envPulseSecret   = "MILL_WEBHOOK_PULSE_SECRET"
 	pulseIDPrefix    = "PULSE-"
 	pulseIDHexLen    = 12
+	ciIDPrefix       = "CI-"
+	ciHarnessForgejo = "forgejo-actions"
 )
 
 var (
@@ -50,6 +52,7 @@ type SliceStore interface {
 	CreateSlice(ctx context.Context, sl domain.Slice) error
 	GetSlice(ctx context.Context, id string) (domain.Slice, error)
 	UpdateSliceState(ctx context.Context, id string, next domain.SliceState, verdict domain.Verdict, risk domain.RiskLevel, now time.Time) (domain.Slice, error)
+	RecordRun(ctx context.Context, ev domain.RunEvent) (domain.RunEvent, error)
 }
 
 // Config configures the webhook HTTP handler.
@@ -254,6 +257,10 @@ type forgejoPRPayload struct {
 }
 
 func (s *server) handleForgejoEvent(w http.ResponseWriter, r *http.Request, env UntrustedEnvelope) {
+	if isForgejoCIEvent(env.EventType) {
+		s.handleForgejoCI(w, r, env)
+		return
+	}
 	if env.EventType != "pull_request" {
 		writeJSON(w, http.StatusOK, map[string]string{
 			"status":      "ignored",
@@ -285,6 +292,261 @@ func (s *server) handleForgejoEvent(w http.ResponseWriter, r *http.Request, env 
 	writeJSON(w, http.StatusOK, map[string]string{
 		"status":      "ignored",
 		"delivery_id": env.DeliveryID,
+	})
+}
+
+type forgejoCIPayload struct {
+	Action      string `json:"action"`
+	State       string `json:"state"`
+	Description string `json:"description"`
+	TargetURL   string `json:"target_url"`
+	SHA         string `json:"sha"`
+	Run         struct {
+		ID        int64  `json:"id"`
+		Title     string `json:"title"`
+		PrettyRef string `json:"prettyref"`
+		Status    string `json:"status"`
+		HTMLURL   string `json:"html_url"`
+	} `json:"run"`
+	WorkflowRun struct {
+		ID           int64  `json:"id"`
+		DisplayTitle string `json:"display_title"`
+		Name         string `json:"name"`
+		HeadBranch   string `json:"head_branch"`
+		Conclusion   string `json:"conclusion"`
+		HTMLURL      string `json:"html_url"`
+		HeadCommit   struct {
+			Message string `json:"message"`
+		} `json:"head_commit"`
+	} `json:"workflow_run"`
+	Commit struct {
+		Commit struct {
+			Message string `json:"message"`
+		} `json:"commit"`
+	} `json:"commit"`
+	Branches []struct {
+		Name string `json:"name"`
+	} `json:"branches"`
+	Repository struct {
+		FullName string `json:"full_name"`
+		Name     string `json:"name"`
+	} `json:"repository"`
+}
+
+type forgejoCIEvent struct {
+	repo          string
+	branch        string
+	title         string
+	commitMessage string
+	runURL        string
+	runKey        string
+	verdict       domain.Verdict
+}
+
+func isForgejoCIEvent(eventType string) bool {
+	switch eventType {
+	case "action_run_failure", "action_run_recover", "action_run_success", "workflow_run", "status":
+		return true
+	default:
+		return false
+	}
+}
+
+func parseForgejoCIEvent(eventType string, raw []byte) (forgejoCIEvent, bool, error) {
+	var p forgejoCIPayload
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return forgejoCIEvent{}, false, err
+	}
+	verdict, ok := mapForgejoCIVerdict(eventType, p)
+	if !ok {
+		return forgejoCIEvent{}, false, nil
+	}
+	repo := SanitizeString(firstNonEmpty(p.Repository.FullName, p.Repository.Name, "unknown/repo"), 160)
+	branch := firstNonEmpty(p.Run.PrettyRef, p.WorkflowRun.HeadBranch)
+	if branch == "" && len(p.Branches) > 0 {
+		branch = strings.TrimSpace(p.Branches[0].Name)
+	}
+	title := firstNonEmpty(p.Run.Title, p.WorkflowRun.DisplayTitle, p.WorkflowRun.Name, p.Description)
+	commitMsg := firstNonEmpty(p.WorkflowRun.HeadCommit.Message, p.Commit.Commit.Message)
+	runURL := firstNonEmpty(p.Run.HTMLURL, p.WorkflowRun.HTMLURL, p.TargetURL)
+	runKey := fmt.Sprintf("%s:%d:%d:%s", eventType, p.Run.ID, p.WorkflowRun.ID, strings.TrimSpace(p.SHA))
+	return forgejoCIEvent{
+		repo:          repo,
+		branch:        SanitizeString(branch, 160),
+		title:         SanitizeTitle(title),
+		commitMessage: SanitizeString(commitMsg, maxTitleRunes),
+		runURL:        SanitizeString(runURL, 240),
+		runKey:        runKey,
+		verdict:       verdict,
+	}, true, nil
+}
+
+func mapForgejoCIVerdict(eventType string, p forgejoCIPayload) (domain.Verdict, bool) {
+	switch eventType {
+	case "action_run_failure":
+		return domain.VerdictRed, true
+	case "action_run_recover", "action_run_success":
+		return domain.VerdictGreen, true
+	case "workflow_run":
+		if strings.ToLower(strings.TrimSpace(p.Action)) != "completed" {
+			return "", false
+		}
+		return mapConclusionToVerdict(p.WorkflowRun.Conclusion)
+	case "status":
+		return mapConclusionToVerdict(p.State)
+	default:
+		return "", false
+	}
+}
+
+func mapConclusionToVerdict(raw string) (domain.Verdict, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "failure", "error", "timed_out", "cancelled":
+		return domain.VerdictRed, true
+	case "success":
+		return domain.VerdictGreen, true
+	default:
+		return "", false
+	}
+}
+
+func resolveCISliceID(ev forgejoCIEvent) string {
+	if id, ok := ingest.ExtractSliceIDFromBranch(ev.branch); ok {
+		return id
+	}
+	if id, ok := ingest.ExtractSliceIDFromText(ev.title); ok {
+		return id
+	}
+	if id, ok := ingest.ExtractSliceIDFromText(ev.commitMessage); ok {
+		return id
+	}
+	return ""
+}
+
+func buildCINotes(eventType string, ev forgejoCIEvent) string {
+	parts := []string{eventType}
+	if ev.branch != "" {
+		parts = append(parts, "branch="+ev.branch)
+	}
+	if ev.title != "" {
+		parts = append(parts, ev.title)
+	}
+	if ev.runURL != "" {
+		parts = append(parts, ev.runURL)
+	}
+	return SanitizeString(strings.Join(parts, " · "), 400)
+}
+
+func ciFollowUpSliceID(repo, refSliceID, runKey, deliveryID string) string {
+	seed := firstNonEmpty(runKey, deliveryID)
+	sum := sha256.Sum256([]byte(repo + "|" + refSliceID + "|" + seed))
+	return ciIDPrefix + hex.EncodeToString(sum[:])[:pulseIDHexLen]
+}
+
+func (s *server) handleForgejoCI(w http.ResponseWriter, r *http.Request, env UntrustedEnvelope) {
+	ev, actionable, err := parseForgejoCIEvent(env.EventType, env.RawPayload)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid forgejo ci payload"})
+		return
+	}
+	if !actionable {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ignored", "delivery_id": env.DeliveryID})
+		return
+	}
+
+	sliceID := resolveCISliceID(ev)
+	if sliceID != "" {
+		sl, err := s.store.GetSlice(r.Context(), sliceID)
+		if err == nil {
+			s.handleForgejoCIExistingSlice(w, r, env, sl, ev)
+			return
+		}
+		if !errors.Is(err, domain.ErrNotFound) {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "lookup slice failed"})
+			return
+		}
+	}
+
+	if ev.verdict != domain.VerdictRed {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ignored", "delivery_id": env.DeliveryID})
+		return
+	}
+	s.handleForgejoCIUnmatchedFailure(w, r, env, sliceID, ev)
+}
+
+func (s *server) handleForgejoCIExistingSlice(w http.ResponseWriter, r *http.Request, env UntrustedEnvelope, sl domain.Slice, ev forgejoCIEvent) {
+	runEv := domain.RunEvent{
+		SliceID:   sl.ID,
+		Harness:   ciHarnessForgejo,
+		Phase:     "ci",
+		Verdict:   ev.verdict,
+		Notes:     buildCINotes(env.EventType, ev),
+		CreatedAt: env.ReceivedAt,
+	}
+	if _, err := s.store.RecordRun(r.Context(), runEv); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "record ci run failed"})
+		return
+	}
+	if _, err := s.store.UpdateSliceState(r.Context(), sl.ID, "", ev.verdict, domain.NormalizeRisk(sl.Risk), env.ReceivedAt); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "update slice verdict failed"})
+		return
+	}
+
+	resp := map[string]string{
+		"status":      "recorded",
+		"delivery_id": env.DeliveryID,
+		"slice_id":    sl.ID,
+		"verdict":     string(ev.verdict),
+	}
+	if ev.verdict == domain.VerdictRed && sl.State == domain.StateMerged {
+		followID := ciFollowUpSliceID(ev.repo, sl.ID, ev.runKey, env.DeliveryID)
+		title := SanitizeTitle(fmt.Sprintf("[ci-red] %s: %s", sl.ID, firstNonEmpty(ev.title, "post-merge CI failure")))
+		err := s.store.CreateSlice(r.Context(), domain.Slice{
+			ID:          followID,
+			Repo:        ev.repo,
+			Title:       title,
+			Branch:      ev.branch,
+			State:       domain.StateSpec,
+			LastVerdict: domain.VerdictRed,
+			Risk:        domain.RiskHigh,
+		})
+		if err == nil || errors.Is(err, domain.ErrAlreadyExists) {
+			resp["followup_slice_id"] = followID
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *server) handleForgejoCIUnmatchedFailure(w http.ResponseWriter, r *http.Request, env UntrustedEnvelope, refSliceID string, ev forgejoCIEvent) {
+	newID := ciFollowUpSliceID(ev.repo, refSliceID, ev.runKey, env.DeliveryID)
+	label := firstNonEmpty(refSliceID, ev.branch, ev.repo)
+	title := SanitizeTitle(fmt.Sprintf("[ci-red] %s: %s", label, firstNonEmpty(ev.title, "CI workflow failed")))
+	err := s.store.CreateSlice(r.Context(), domain.Slice{
+		ID:          newID,
+		Repo:        ev.repo,
+		Title:       title,
+		Branch:      ev.branch,
+		State:       domain.StateSpec,
+		LastVerdict: domain.VerdictRed,
+		Risk:        domain.RiskHigh,
+	})
+	if err != nil && !errors.Is(err, domain.ErrAlreadyExists) {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "create ci failure slice failed"})
+		return
+	}
+	_, _ = s.store.RecordRun(r.Context(), domain.RunEvent{
+		SliceID:   newID,
+		Harness:   ciHarnessForgejo,
+		Phase:     "ci",
+		Verdict:   domain.VerdictRed,
+		Notes:     buildCINotes(env.EventType, ev),
+		CreatedAt: env.ReceivedAt,
+	})
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status":      "created",
+		"delivery_id": env.DeliveryID,
+		"slice_id":    newID,
+		"verdict":     string(domain.VerdictRed),
 	})
 }
 

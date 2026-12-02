@@ -26,6 +26,8 @@ func TestExtractAndResolveSliceID(t *testing.T) {
 	}{
 		{"feature/s-01-slice-board", "S-01", true},
 		{"fix/S-29-eval-calibration", "S-29", true},
+		{"feature/pp-12-pypals-sync", "PP-12", true},
+		{"fix/ML-04-webhook", "ML-04", true},
 		{"s-12", "S-12", true},
 		{"main", "", false},
 		{"feature/no-slice-id", "", false},
@@ -34,6 +36,23 @@ func TestExtractAndResolveSliceID(t *testing.T) {
 		got, ok := ExtractSliceIDFromBranch(tc.branch)
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("ExtractSliceIDFromBranch(%q) = (%q, %v), want (%q, %v)", tc.branch, got, ok, tc.want, tc.ok)
+		}
+	}
+
+	textCases := []struct {
+		text string
+		want string
+		ok   bool
+	}{
+		{"merge: PP-12 harden CI verify job", "PP-12", true},
+		{"fix(S-04): telemetry formatting", "S-04", true},
+		{"chore: switch encoding to utf-8 and sha-256", "", false},
+		{"docs: update README", "", false},
+	}
+	for _, tc := range textCases {
+		got, ok := ExtractSliceIDFromText(tc.text)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("ExtractSliceIDFromText(%q) = (%q, %v), want (%q, %v)", tc.text, got, ok, tc.want, tc.ok)
 		}
 	}
 

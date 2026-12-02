@@ -1,0 +1,36 @@
+schema: intentgate.lock/1
+id: 01M8T7CS6V32YE9FB95KXVZRAZ
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 28b9761ad06c396b5dc8b83bd80eb27f42624ef67541ee36085171fab343ed81
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: internal/ingest extracts multi-prefix slice IDs (e.g. PP-12, S-01) from branch names and uppercase commit/title text without false-matching lowercase tokens
+    footprint:
+      - internal/ingest/ingest.go
+      - internal/ingest/ingest_test.go
+  - id: C2
+    text: POST /webhooks/forgejo handles action_run_failure, action_run_recover, action_run_success, workflow_run, and status events, recording CI runs and updating slice verdict
+    footprint:
+      - internal/webhooks/handler.go
+      - internal/webhooks/handler_test.go
+  - id: C3
+    text: Post-merge CI failures on merged slices or unmatched main failures surface a RED high-risk follow-up slice on the board, and go test ./internal/ingest/... ./internal/webhooks/... passes
+    footprint:
+      - internal/webhooks/handler.go
+      - internal/webhooks/handler_test.go
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T01:55:04Z"
+  method: cli-confirm
+  review_duration_ms: 13667
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:08a7cc7cbceb37a414ef7ef54b7dfbd2095b7e6d5488c47f72d9b44fbbc1e720

@@ -1,0 +1,31 @@
+schema: intentgate.lock/1
+id: 01M8VX1RJGHXYTTMK8B2VTJWJR
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 4467753d4d2d5cf9e8df97ff86f3eb2a410155fa0deeea0ea956c4cad49cb399
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: Header fits cleanly within 390px mobile viewport with 0px horizontal document overflow across all views
+    footprint:
+      - web/src/App.tsx
+      - internal/webui/dist/**
+  - id: C2
+    text: HotspotsView eliminates the 2fr_1fr first-viewport column overflow and aligns KpiCard padding across responsive grids
+    footprint:
+      - web/src/components/HotspotsView.tsx
+      - internal/webui/dist/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T17:32:46Z"
+  method: cli-confirm
+  review_duration_ms: 60473
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:58429ef1e77d7f20483ce922192047a906e77f863cf009511aa715457458f4aa

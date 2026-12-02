@@ -113,66 +113,7 @@ export function HotspotsView({
         </KpiCard>
       </section>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
-        <div>
-          <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Hotspot slices</h3>
-          <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-[12px] font-medium text-[var(--muted)]">
-                  <th className="px-3 py-2.5">Slice</th>
-                  <th className="px-3 py-2.5">Title</th>
-                  <th className="px-3 py-2.5 text-right">Runs</th>
-                  <th className="px-3 py-2.5 text-right">Red</th>
-                  <th className="px-3 py-2.5 text-right">Amendments</th>
-                  <th className="px-3 py-2.5 text-right">Findings</th>
-                </tr>
-              </thead>
-              <tbody>
-                {!report?.hotspots?.length ? (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-3 text-[13px] text-[var(--muted)]">
-                      No hotspot slices
-                    </td>
-                  </tr>
-                ) : (
-                  report.hotspots.map((h) => {
-                    const sl = sliceMap.get(h.slice_id);
-                    return (
-                      <tr key={h.slice_id} className="border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--surface-subtle)]">
-                        <td className="px-3 py-2.5 font-mono text-[13px] whitespace-nowrap">
-                          {sl ? (
-                              <button
-                                type="button"
-                                onClick={() => onOpenSlice(sl)}
-                                className="-mx-1.5 -my-0.5 cursor-pointer rounded-[4px] bg-transparent px-1.5 py-0.5 font-mono text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
-                              >
-                                {h.slice_id}
-                              </button>
-                          ) : (
-                            h.slice_id
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 text-[13px]">{h.title || "—"}</td>
-                        <td className="px-3 py-2.5 text-right font-mono text-[13px]">{h.total_runs}</td>
-                        <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", h.red_runs > 0 ? "font-semibold text-[var(--red)]" : "text-[var(--muted)]")}>
-                          {h.red_runs}
-                        </td>
-                        <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", h.amendments > 0 ? "font-semibold text-[var(--amber)]" : "text-[var(--muted)]")}>
-                          {h.amendments}
-                        </td>
-                        <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", h.footprint_findings > 0 ? "font-semibold text-[var(--red)]" : "text-[var(--muted)]")}>
-                          {h.footprint_findings}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
+      <div className="space-y-6">
         <div>
           <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Recurring failure patterns</h3>
           <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
@@ -222,56 +163,115 @@ export function HotspotsView({
             </table>
           </div>
         </div>
-      </div>
 
-      <div>
-        <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Model &amp; harness telemetry</h3>
-        <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b border-[var(--border)] text-[12px] font-medium text-[var(--muted)]">
-                <th className="px-3 py-2.5">Scope</th>
-                <th className="px-3 py-2.5">Key</th>
-                <th className="px-3 py-2.5 text-right">Runs</th>
-                <th className="px-3 py-2.5 text-right">Green rate</th>
-                <th className="px-3 py-2.5 text-right">Avg dur</th>
-                <th className="px-3 py-2.5 text-right">Tokens</th>
-                <th className="px-3 py-2.5 text-right">Spend</th>
-              </tr>
-            </thead>
-            <tbody>
-              {telemetryRows.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-3 py-3 text-[13px] text-[var(--muted)]">
-                    No model/harness telemetry recorded yet
-                  </td>
+        <div>
+          <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Model &amp; harness telemetry</h3>
+          <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-[12px] font-medium text-[var(--muted)]">
+                  <th className="px-3 py-2.5">Scope</th>
+                  <th className="px-3 py-2.5">Key</th>
+                  <th className="px-3 py-2.5 text-right">Runs</th>
+                  <th className="px-3 py-2.5 text-right">Green rate</th>
+                  <th className="px-3 py-2.5 text-right">Avg dur</th>
+                  <th className="px-3 py-2.5 text-right">Tokens</th>
+                  <th className="px-3 py-2.5 text-right">Spend</th>
                 </tr>
-              ) : (
-                telemetryRows.map(({ scope, item }) => {
-                  const pct = Math.round((item.green_rate || 0) * 100);
-                  return (
-                    <tr key={`${scope}-${item.key}`} className="border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--surface-subtle)]">
-                      <td className="px-3 py-2.5 font-mono text-[12px] text-[var(--muted)]">{scope}</td>
-                      <td className="px-3 py-2.5 font-mono text-[13px]">{item.key}</td>
-                      <td className="px-3 py-2.5 text-right font-mono text-[13px]">{item.runs}</td>
-                      <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", pct < 70 ? "font-semibold text-[var(--red)]" : "")}>
-                        {pct}%
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-[13px]">
-                        {formatDuration(item.avg_duration_s)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-[13px]">
-                        {formatTokens(item.total_tokens)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-[13px]">
-                        {formatCost(item.total_cost_usd)}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {telemetryRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-3 py-3 text-[13px] text-[var(--muted)]">
+                      No model/harness telemetry recorded yet
+                    </td>
+                  </tr>
+                ) : (
+                  telemetryRows.map(({ scope, item }) => {
+                    const pct = Math.round((item.green_rate || 0) * 100);
+                    return (
+                      <tr key={`${scope}-${item.key}`} className="border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--surface-subtle)]">
+                        <td className="px-3 py-2.5 font-mono text-[12px] text-[var(--muted)]">{scope}</td>
+                        <td className="px-3 py-2.5 font-mono text-[13px]">{item.key}</td>
+                        <td className="px-3 py-2.5 text-right font-mono text-[13px]">{item.runs}</td>
+                        <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", pct < 70 ? "font-semibold text-[var(--red)]" : "")}>
+                          {pct}%
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-[13px]">
+                          {formatDuration(item.avg_duration_s)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-[13px]">
+                          {formatTokens(item.total_tokens)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-[13px]">
+                          {formatCost(item.total_cost_usd)}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Hotspot slices</h3>
+          <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-[12px] font-medium text-[var(--muted)]">
+                  <th className="px-3 py-2.5">Slice</th>
+                  <th className="px-3 py-2.5">Title</th>
+                  <th className="px-3 py-2.5 text-right">Runs</th>
+                  <th className="px-3 py-2.5 text-right">Red</th>
+                  <th className="px-3 py-2.5 text-right">Amendments</th>
+                  <th className="px-3 py-2.5 text-right">Findings</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!report?.hotspots?.length ? (
+                  <tr>
+                    <td colSpan={6} className="px-3 py-3 text-[13px] text-[var(--muted)]">
+                      No hotspot slices
+                    </td>
+                  </tr>
+                ) : (
+                  report.hotspots.map((h) => {
+                    const sl = sliceMap.get(h.slice_id);
+                    return (
+                      <tr key={h.slice_id} className="border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--surface-subtle)]">
+                        <td className="px-3 py-2.5 font-mono text-[13px] whitespace-nowrap">
+                          {sl ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenSlice(sl)}
+                              className="-mx-1.5 -my-0.5 cursor-pointer rounded-[4px] bg-transparent px-1.5 py-0.5 font-mono text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
+                            >
+                              {h.slice_id}
+                            </button>
+                          ) : (
+                            h.slice_id
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-[13px]">{h.title || "—"}</td>
+                        <td className="px-3 py-2.5 text-right font-mono text-[13px]">{h.total_runs}</td>
+                        <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", h.red_runs > 0 ? "font-semibold text-[var(--red)]" : "text-[var(--muted)]")}>
+                          {h.red_runs}
+                        </td>
+                        <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", h.amendments > 0 ? "font-semibold text-[var(--amber)]" : "text-[var(--muted)]")}>
+                          {h.amendments}
+                        </td>
+                        <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", h.footprint_findings > 0 ? "font-semibold text-[var(--red)]" : "text-[var(--muted)]")}>
+                          {h.footprint_findings}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -280,7 +280,7 @@ export function HotspotsView({
 
 function KpiCard({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-1 px-4 py-3.5 first:pl-0">
+    <div className="grid gap-1 px-4 py-3.5 lg:first:pl-0">
       <span className="text-[12px] text-[var(--muted)]">{label}</span>
       <strong className="text-[26px] font-medium tracking-[-0.03em] text-[var(--ink)]">{children}</strong>
     </div>

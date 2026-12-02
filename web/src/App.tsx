@@ -431,9 +431,9 @@ export function App() {
 
           {/* Full-bleed 52px hairline top bar */}
           <header className="border-b border-[var(--border)] bg-[var(--bg)]">
-            <div className="mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
-              <div className="flex h-full items-center gap-6">
-                <h1 className="m-0 flex items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+            <div className="mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+              <div className="flex h-full min-w-0 items-center gap-2.5 sm:gap-6">
+                <h1 className="m-0 flex shrink-0 items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
                   <svg
                     width="16"
                     height="16"
@@ -452,7 +452,7 @@ export function App() {
                 <nav
                   role="tablist"
                   aria-label="Primary views"
-                  className="flex h-full items-stretch gap-1"
+                  className="flex h-full items-stretch gap-0.5 sm:gap-1"
                 >
                   {TABS.map((tab, idx) => {
                     const active = view === tab.id;
@@ -469,13 +469,13 @@ export function App() {
                         onClick={() => setView(tab.id)}
                         onKeyDown={(e) => handleTabKeyDown(e, idx)}
                         className={cn(
-                          "relative flex cursor-pointer items-center gap-1.5 px-2.5 text-[13px] font-medium transition-colors",
+                          "relative flex cursor-pointer items-center gap-1.5 px-2 text-[12.5px] font-medium transition-colors sm:px-2.5 sm:text-[13px]",
                           active
                             ? "text-[var(--ink)] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]"
                             : "text-[var(--muted)] hover:text-[var(--ink)]"
                         )}
                       >
-                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Icon className="hidden h-3.5 w-3.5 sm:inline-block" aria-hidden="true" />
                         <span>{tab.label}</span>
                       </button>
                     );
@@ -483,7 +483,7 @@ export function App() {
                 </nav>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
                 {isSnapshot ? (
                   <span className="font-mono text-[12px] text-[var(--muted)]">Static snapshot</span>
                 ) : syncErr ? (
@@ -491,7 +491,7 @@ export function App() {
                     <span
                       role="alert"
                       title={lastSyncedAt ? `${syncErr} · last synced ${lastSyncedAt}` : syncErr}
-                      className="rounded-[4px] bg-[var(--red-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--red)]"
+                      className="max-w-[140px] truncate rounded-[4px] bg-[var(--red-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--red)] sm:max-w-none"
                     >
                       {syncErr}
                       {lastSyncedAt ? ` · synced ${lastSyncedAt}` : ""}
@@ -502,17 +502,21 @@ export function App() {
                   </>
                 ) : sseState === "live" ? (
                   <span
+                    aria-label={syncing ? "Live stream updating" : "Live stream connected"}
                     title={lastSyncedAt ? `Live SSE stream · synced ${lastSyncedAt} · press r to resync` : "Live SSE stream · press r to resync"}
-                    className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[var(--muted)]"
+                    className="inline-flex items-center gap-1.5 px-1 font-mono text-[12px] text-[var(--muted)] sm:px-0"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-                    <span>{syncing ? "updating" : "live"}</span>
+                    <span className="hidden sm:inline">{syncing ? "updating" : "live"}</span>
                   </span>
                 ) : (
                   <>
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[var(--amber)]">
+                    <span
+                      aria-label={sseState === "reconnecting" ? "Reconnecting to live stream" : "Connecting to live stream"}
+                      className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[var(--amber)]"
+                    >
                       <span className="h-1.5 w-1.5 rounded-full bg-[var(--amber)]" aria-hidden="true" />
-                      <span>{sseState === "reconnecting" ? "reconnecting" : "connecting"}</span>
+                      <span className="hidden sm:inline">{sseState === "reconnecting" ? "reconnecting" : "connecting"}</span>
                     </span>
                     <Button
                       variant="ghost"
@@ -522,7 +526,7 @@ export function App() {
                       onClick={() => void refreshAll(true)}
                     >
                       <RefreshCw className={cn("h-3 w-3", syncing && "animate-spin")} />
-                      <span>Retry</span>
+                      <span className="hidden sm:inline">Retry</span>
                     </Button>
                   </>
                 )}

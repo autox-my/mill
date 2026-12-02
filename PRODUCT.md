@@ -14,6 +14,14 @@ A small engineering team sharing one `mill` server across multiple developers an
 
 `mill` is a headless, harness-agnostic Slice Board, Lease Engine, and Run Ledger for AI software factories, built to compose `req` and `intentgate`. It gives any agent harness (Antigravity, OpenCode, Claude Code, DeepSeek Harness, GitHub/Forgejo Actions) a shared SQLite-backed coordination layer—locally or over HTTPS on a single-binary server—so teams can see what work is claimed, what passed verification, and where failures cluster without coupling to a single agent vendor.
 
+## Core Values
+
+When values conflict, **Truth wins**.
+
+1. **Truth** — *System:* Never silently truncate, swallow errors, mask outages as auth failures, or show global data under a scoped filter. *User experience:* Every status, lease countdown, verdict, count, and error message reflects actual reality so operators can trust the board at a glance.
+2. **Authority** — *System:* Deterministic governance (`req` claims, `.intent/` locks, `./scripts/check.sh`) stays strictly in Git; `mill` never mutates claims or auto-ratifies locks. *User experience:* The UI accelerates human sign-off by surfacing high-risk slices and exact, inspectable Git/CLI handoff commands without blurring who owns ratification.
+3. **Restraint** — *System:* Single pure-Go static binary (`modernc.org/sqlite`, zero CGO), zero frontend build bloat, and self-hostable defaults with no hardcoded vendor or personal hostnames. *User experience:* Calm, exception-first surfaces where routine states recede and only real interruptions (`ready for human`, `high risk`, `RED`, `expired lease`) demand attention.
+
 ## Positioning
 
 Unlike agent-specific dashboards or heavy workflow orchestrators, `mill` is a single pure-Go static binary (`modernc.org/sqlite`, zero CGO) that keeps governance strictly in Git (`req` claims, `intentgate` locks, and `scripts/check.sh`) and coordinates any harness through one lightweight CLI, stdio MCP server (`mill mcp`), HTTP API, and embedded UI.

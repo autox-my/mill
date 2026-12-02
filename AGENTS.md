@@ -33,3 +33,16 @@ criteria:
 
 Write the plan to a file, then ask the human to run `intentgate lock --from-plan <file>` before you change code.
 <!-- intentgate:end -->
+
+## mill Craft & Standards
+
+`mill` exists to deliver **Truth**, **Authority**, and **Restraint**—a shop-floor dispatch board for shared AI software factories where Git stays the sole ratification authority.
+
+### Before Editing
+1. Read `PRODUCT.md` and `DESIGN.md`. Never invent ad-hoc styles, generic SaaS clutter, or patterns banned in `DESIGN.md`.
+2. Keep all code, UI, CLI, and `README.md` self-hostable and harness-agnostic (zero hardcoded owner names, personal hostnames, or homelab IPs outside `deploy/proxmox/`); never mutate `claims/` or ratify `.intent/` locks from the UI.
+
+### Post-Build Editor Gate (Refuse to Confuse "Done" with "Good")
+Before finishing any task:
+- **Build & Tests:** Run `go test ./...`, `go vet ./...`, `gofmt -l .`, `node --check internal/webui/static/app.js`, and `./scripts/check.sh` (`verdict: GREEN`).
+- **Craft Check:** Verify cross-layer enum parity (`internal/domain/slice.go` ↔ `app.js`), honest empty/filtered/offline/401/capped states, zero leaked personalia, `:focus-visible` + poll focus preservation, and zero horizontal overflow at 1024px.

@@ -92,6 +92,7 @@ export function BoardView({
   }, []);
 
   const q = searchQuery.trim().toLowerCase();
+  const sliceMap = new Map(slices.map((s) => [s.id, s]));
   const baseVisible = slices.filter((sl) => matchesSliceFilter(sl, repoFilter, q, isSnapshot));
   const visible = baseVisible.filter((sl) => matchesQuickFilter(sl, quickFilter, isSnapshot));
   const hasFilters = Boolean(repoFilter || q || quickFilter);
@@ -234,6 +235,7 @@ export function BoardView({
                   <SliceCard
                     key={sl.id}
                     slice={sl}
+                    sliceMap={sliceMap}
                     isSnapshot={isSnapshot}
                     inHumanLane={Boolean(laneDef.highlight)}
                     onClick={() => onOpenSlice(sl)}
@@ -288,6 +290,7 @@ export function BoardView({
                       <SliceCard
                         key={sl.id}
                         slice={sl}
+                        sliceMap={sliceMap}
                         isSnapshot={isSnapshot}
                         inHumanLane={false}
                         onClick={() => onOpenSlice(sl)}
@@ -347,11 +350,13 @@ function ExcPill({
 
 function SliceCard({
   slice,
+  sliceMap,
   isSnapshot,
   inHumanLane,
   onClick,
 }: {
   slice: Slice;
+  sliceMap: Map<string, Slice>;
   isSnapshot: boolean;
   inHumanLane: boolean;
   onClick: () => void;
@@ -360,6 +365,7 @@ function SliceCard({
   const isHighRisk = risk === "high";
   const lease = formatLease(slice, isSnapshot);
   const metaText = [slice.repo, ...(slice.claims ?? [])].filter(Boolean).join(" · ");
+  const unmetNeeds = (slice.needs ?? []).filter((dep) => sliceMap.get(dep)?.state !== "merged");
 
   return (
     <button
@@ -388,6 +394,18 @@ function SliceCard({
         </span>
       </div>
       <div className="min-w-0 break-words font-medium text-[var(--ink)]">{slice.title}</div>
+      {slice.block_reason && (
+        <div className="min-w-0 truncate rounded bg-[var(--amber-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--amber)]" title={slice.block_reason}>
+          Blocked: {slice.block_reason}
+        </div>
+      )}
+      {unmetNeeds.length > 0 && (
+        <div className="flex flex-wrap gap-1 font-mono text-[11px]">
+          <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--muted)]">
+            needs {unmetNeeds.join(", ")}
+          </span>
+        </div>
+      )}
       {metaText && (
         <div className="min-w-0 break-words font-mono text-[12px] text-[var(--muted)]">
           {metaText}

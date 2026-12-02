@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MotionConfig } from "motion/react";
 import { Moon, RefreshCw, Sun } from "lucide-react";
-import type { ObserverReport, QuickFilter, RunEvent, Slice, StatsSummary, ViewTab } from "@/types/mill";
+import type { ObserverReport, QuickFilter, RunEvent, SessionInfo, Slice, StatsSummary, ViewTab } from "@/types/mill";
 import { ApiError, apiFetch, fetchAllDashboardData } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { HelpPopover } from "@/components/HelpPopover";
@@ -63,6 +63,8 @@ export function App() {
 
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [phase, setPhase] = useState<AuthPhase>(isSnapshot ? "ready" : "booting");
+  const [authMethod, setAuthMethod] = useState<string>("");
+  const [authUser, setAuthUser] = useState<string>("");
   const [bootErrMsg, setBootErrMsg] = useState("");
   const [loginError, setLoginError] = useState("");
   const [tokenInput, setTokenInput] = useState("");
@@ -146,11 +148,15 @@ export function App() {
     setPhase("booting");
     setBootErrMsg("");
     try {
-      await apiFetch("/auth/session", { skipAuthRedirect: true });
+      const info = await apiFetch<SessionInfo>("/auth/session", { skipAuthRedirect: true });
+      setAuthMethod(info?.auth_method ?? "");
+      setAuthUser(info?.user ?? "");
       setPhase("ready");
       await refreshAll();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
+        setAuthMethod("");
+        setAuthUser("");
         setLoginError("");
         setPhase("login");
       } else {
@@ -166,12 +172,42 @@ export function App() {
     }
   }, [isSnapshot, bootSession]);
 
+  // Live SSE subscription (/events) with 30s fallback safety poll
   useEffect(() => {
     if (isSnapshot || phase !== "ready") return;
-    const id = window.setInterval(() => {
+    let debounceTimer: number | null = null;
+    const triggerRefresh = () => {
+      if (document.hidden) return;
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => void refreshAll(), 200);
+    };
+
+    let es: EventSource | null = null;
+    if (typeof EventSource !== "undefined") {
+      es = new EventSource("/events");
+      const eventTypes = [
+        "slice.created",
+        "slice.claimed",
+        "slice.renewed",
+        "slice.updated",
+        "slice.blocked",
+        "slice.needs_updated",
+        "run.recorded",
+      ];
+      for (const t of eventTypes) {
+        es.addEventListener(t, triggerRefresh);
+      }
+    }
+
+    const fallbackId = window.setInterval(() => {
       if (!document.hidden) void refreshAll();
-    }, 10000);
-    return () => window.clearInterval(id);
+    }, 30000);
+
+    return () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      es?.close();
+      window.clearInterval(fallbackId);
+    };
   }, [isSnapshot, phase, refreshAll]);
 
   // Lightweight 30s local tick so lease countdowns stay truthful even during syncErr
@@ -464,7 +500,16 @@ export function App() {
                 <span>{theme === "dark" ? "Dark" : "Light"}</span>
               </Button>
 
-              {!isSnapshot && (
+              {!isSnapshot && authMethod === "tailscale" && authUser && (
+                <span
+                  title="Authenticated via Tailscale"
+                  className="rounded-[4px] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[12px] text-[var(--muted)]"
+                >
+                  {authUser}
+                </span>
+              )}
+
+              {!isSnapshot && authMethod !== "tailscale" && (
                 <Button variant="ghost" size="sm" onClick={() => void handleLogout()}>
                   Sign out
                 </Button>
@@ -590,9 +635,11 @@ export function App() {
 
           <SliceDrawer
             slice={activeSlice}
+            allSlices={slices}
             allRuns={runs}
             isSnapshot={isSnapshot}
             pollTick={pollTick}
+            onOpenSlice={(sl) => setActiveSliceId(sl.id)}
             onClose={() => setActiveSliceId(null)}
             onAnnounce={announceSR}
           />

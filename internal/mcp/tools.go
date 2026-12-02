@@ -56,6 +56,7 @@ func (s *Server) buildTools() []toolDef {
 				"repo":        stringProp("Repository name (e.g. autox-my/mill)"),
 				"title":       stringProp("Short imperative slice title"),
 				"claims":      stringArrayProp("Optional list of req claim IDs"),
+				"needs":       stringArrayProp("Optional list of prerequisite slice IDs that must merge first"),
 				"branch":      stringProp("Optional git branch name"),
 				"intent_lock": stringProp("Optional intent lock path (e.g. .intent/...)"),
 			}, []string{"slice_id", "repo", "title"}),
@@ -101,11 +102,41 @@ func (s *Server) buildTools() []toolDef {
 			call: s.callUpdateSlice,
 		},
 		{
+			Name:        "claim_next_slice",
+			Description: "Atomically claim the oldest ready slice (optionally filtered by repo) whose dependencies are all merged.",
+			InputSchema: objectSchema(map[string]any{
+				"repo":    stringProp("Optional repository filter"),
+				"owner":   stringProp("Lease owner identifier"),
+				"ttl_sec": intProp("Lease TTL in seconds (defaults to 900)"),
+			}, []string{"owner"}),
+			call: s.callClaimNextSlice,
+		},
+		{
+			Name:        "set_slice_needs",
+			Description: "Set prerequisite slice IDs for a slice (rejects cycles and missing IDs).",
+			InputSchema: objectSchema(map[string]any{
+				"slice_id": stringProp("Slice identifier"),
+				"needs":    stringArrayProp("Prerequisite slice IDs that must merge first"),
+			}, []string{"slice_id", "needs"}),
+			call: s.callSetSliceNeeds,
+		},
+		{
+			Name:        "block_slice",
+			Description: "Release active lease, record a blocker reason, and move slice to ready_for_human.",
+			InputSchema: objectSchema(map[string]any{
+				"slice_id": stringProp("Slice identifier"),
+				"owner":    stringProp("Optional lease owner releasing the slice"),
+				"reason":   stringProp("Human-readable blocker reason"),
+			}, []string{"slice_id", "reason"}),
+			call: s.callBlockSlice,
+		},
+		{
 			Name:        "record_run",
 			Description: "Append a run ledger event for an existing slice.",
 			InputSchema: objectSchema(map[string]any{
 				"slice_id":           stringProp("Slice identifier"),
 				"harness":            stringProp("Harness name"),
+				"actor":              stringProp("Optional authorizing human/service actor (rendered as harness via actor)"),
 				"model":              stringProp("Optional model identifier"),
 				"phase":              stringProp("Execution phase"),
 				"verdict":            enumStringProp("Run verdict", validVerdicts),
@@ -117,6 +148,7 @@ func (s *Server) buildTools() []toolDef {
 				"footprint_findings": intProp("Number of footprint findings"),
 				"req_diff_direction": stringProp("Optional req diff direction"),
 				"notes":              stringProp("Optional run notes"),
+				"evidence":           stringArrayProp("Optional list of proof URLs or artifact paths (max 10)"),
 			}, []string{"slice_id", "harness", "phase", "verdict"}),
 			call: s.callRecordRun,
 		},
@@ -183,7 +215,9 @@ func isDomainError(err error) bool {
 		errors.Is(err, domain.ErrAlreadyClaimed) ||
 		errors.Is(err, domain.ErrNotLeaseOwner) ||
 		errors.Is(err, domain.ErrInvalidTransition) ||
-		errors.Is(err, domain.ErrInvalidInput)
+		errors.Is(err, domain.ErrInvalidInput) ||
+		errors.Is(err, domain.ErrDepsNotMet) ||
+		errors.Is(err, domain.ErrNoReadySlice)
 }
 
 func (s *Server) callCreateSlice(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -192,6 +226,7 @@ func (s *Server) callCreateSlice(ctx context.Context, raw json.RawMessage) (any,
 		Repo       string   `json:"repo"`
 		Title      string   `json:"title"`
 		Claims     []string `json:"claims"`
+		Needs      []string `json:"needs"`
 		Branch     string   `json:"branch"`
 		IntentLock string   `json:"intent_lock"`
 	}
@@ -212,6 +247,7 @@ func (s *Server) callCreateSlice(ctx context.Context, raw json.RawMessage) (any,
 		Repo:       args.Repo,
 		Title:      args.Title,
 		Claims:     args.Claims,
+		Needs:      args.Needs,
 		Branch:     args.Branch,
 		IntentLock: args.IntentLock,
 	}
@@ -293,21 +329,70 @@ func (s *Server) callUpdateSlice(ctx context.Context, raw json.RawMessage) (any,
 	return s.store.UpdateSliceState(ctx, args.SliceID, domain.SliceState(args.State), domain.Verdict(args.Verdict), domain.RiskLevel(args.Risk), time.Now().UTC())
 }
 
+func (s *Server) callClaimNextSlice(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args struct {
+		Repo   string `json:"repo"`
+		Owner  string `json:"owner"`
+		TTLSec *int   `json:"ttl_sec"`
+	}
+	if err := decodeArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	if err := requireNonEmpty("owner", args.Owner); err != nil {
+		return nil, err
+	}
+	return s.store.ClaimNextSlice(ctx, args.Repo, args.Owner, resolveTTL(args.TTLSec), time.Now().UTC())
+}
+
+func (s *Server) callSetSliceNeeds(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args struct {
+		SliceID string   `json:"slice_id"`
+		Needs   []string `json:"needs"`
+	}
+	if err := decodeArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	if err := requireNonEmpty("slice_id", args.SliceID); err != nil {
+		return nil, err
+	}
+	return s.store.SetSliceNeeds(ctx, args.SliceID, args.Needs, time.Now().UTC())
+}
+
+func (s *Server) callBlockSlice(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args struct {
+		SliceID string `json:"slice_id"`
+		Owner   string `json:"owner"`
+		Reason  string `json:"reason"`
+	}
+	if err := decodeArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	if err := requireNonEmpty("slice_id", args.SliceID); err != nil {
+		return nil, err
+	}
+	if err := requireNonEmpty("reason", args.Reason); err != nil {
+		return nil, err
+	}
+	return s.store.BlockSlice(ctx, args.SliceID, args.Owner, args.Reason, time.Now().UTC())
+}
+
 func (s *Server) callRecordRun(ctx context.Context, raw json.RawMessage) (any, error) {
 	var args struct {
-		SliceID           string  `json:"slice_id"`
-		Harness           string  `json:"harness"`
-		Model             string  `json:"model"`
-		Phase             string  `json:"phase"`
-		Verdict           string  `json:"verdict"`
-		DurationSec       int     `json:"duration_sec"`
-		TokensIn          int     `json:"tokens_in"`
-		TokensOut         int     `json:"tokens_out"`
-		CostUSD           float64 `json:"cost_usd"`
-		Amendments        int     `json:"amendments"`
-		FootprintFindings int     `json:"footprint_findings"`
-		ReqDiffDirection  string  `json:"req_diff_direction"`
-		Notes             string  `json:"notes"`
+		SliceID           string   `json:"slice_id"`
+		Harness           string   `json:"harness"`
+		Actor             string   `json:"actor"`
+		Model             string   `json:"model"`
+		Phase             string   `json:"phase"`
+		Verdict           string   `json:"verdict"`
+		DurationSec       int      `json:"duration_sec"`
+		TokensIn          int      `json:"tokens_in"`
+		TokensOut         int      `json:"tokens_out"`
+		CostUSD           float64  `json:"cost_usd"`
+		Amendments        int      `json:"amendments"`
+		FootprintFindings int      `json:"footprint_findings"`
+		ReqDiffDirection  string   `json:"req_diff_direction"`
+		Notes             string   `json:"notes"`
+		Evidence          []string `json:"evidence"`
 	}
 	if err := decodeArgs(raw, &args); err != nil {
 		return nil, err
@@ -327,6 +412,7 @@ func (s *Server) callRecordRun(ctx context.Context, raw json.RawMessage) (any, e
 	ev := domain.RunEvent{
 		SliceID:           args.SliceID,
 		Harness:           args.Harness,
+		Actor:             args.Actor,
 		Model:             args.Model,
 		Phase:             args.Phase,
 		Verdict:           domain.Verdict(args.Verdict),
@@ -338,6 +424,7 @@ func (s *Server) callRecordRun(ctx context.Context, raw json.RawMessage) (any, e
 		FootprintFindings: args.FootprintFindings,
 		ReqDiffDirection:  args.ReqDiffDirection,
 		Notes:             args.Notes,
+		Evidence:          args.Evidence,
 	}
 	return s.store.RecordRun(ctx, ev)
 }

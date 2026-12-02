@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS slices (
 	repo TEXT NOT NULL,
 	title TEXT NOT NULL,
 	claims_json TEXT NOT NULL DEFAULT '[]',
+	needs_json TEXT NOT NULL DEFAULT '[]',
 	intent_lock TEXT NOT NULL DEFAULT '',
 	branch TEXT NOT NULL DEFAULT '',
 	state TEXT NOT NULL,
@@ -30,6 +31,7 @@ CREATE TABLE IF NOT EXISTS slices (
 	attempt INTEGER NOT NULL DEFAULT 0,
 	last_verdict TEXT NOT NULL DEFAULT 'pending',
 	risk TEXT NOT NULL DEFAULT 'low',
+	block_reason TEXT NOT NULL DEFAULT '',
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
@@ -38,6 +40,7 @@ CREATE TABLE IF NOT EXISTS run_events (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	slice_id TEXT NOT NULL REFERENCES slices(id) ON DELETE CASCADE,
 	harness TEXT NOT NULL,
+	actor TEXT NOT NULL DEFAULT '',
 	model TEXT NOT NULL DEFAULT '',
 	phase TEXT NOT NULL,
 	verdict TEXT NOT NULL,
@@ -49,6 +52,7 @@ CREATE TABLE IF NOT EXISTS run_events (
 	footprint_findings INTEGER NOT NULL DEFAULT 0,
 	req_diff_direction TEXT NOT NULL DEFAULT '',
 	notes TEXT NOT NULL DEFAULT '',
+	evidence_json TEXT NOT NULL DEFAULT '[]',
 	created_at TEXT NOT NULL
 );
 
@@ -137,11 +141,23 @@ func ensureSliceRiskColumn(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	if cols["risk"] {
-		return nil
+	migrations := []struct {
+		col string
+		ddl string
+	}{
+		{"risk", `ALTER TABLE slices ADD COLUMN risk TEXT NOT NULL DEFAULT 'low'`},
+		{"needs_json", `ALTER TABLE slices ADD COLUMN needs_json TEXT NOT NULL DEFAULT '[]'`},
+		{"block_reason", `ALTER TABLE slices ADD COLUMN block_reason TEXT NOT NULL DEFAULT ''`},
 	}
-	_, err = db.Exec(`ALTER TABLE slices ADD COLUMN risk TEXT NOT NULL DEFAULT 'low'`)
-	return err
+	for _, m := range migrations {
+		if cols[m.col] {
+			continue
+		}
+		if _, err := db.Exec(m.ddl); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func ensureRunTelemetryColumns(db *sql.DB) error {
@@ -156,6 +172,8 @@ func ensureRunTelemetryColumns(db *sql.DB) error {
 		{"tokens_in", `ALTER TABLE run_events ADD COLUMN tokens_in INTEGER NOT NULL DEFAULT 0`},
 		{"tokens_out", `ALTER TABLE run_events ADD COLUMN tokens_out INTEGER NOT NULL DEFAULT 0`},
 		{"cost_usd", `ALTER TABLE run_events ADD COLUMN cost_usd REAL NOT NULL DEFAULT 0`},
+		{"actor", `ALTER TABLE run_events ADD COLUMN actor TEXT NOT NULL DEFAULT ''`},
+		{"evidence_json", `ALTER TABLE run_events ADD COLUMN evidence_json TEXT NOT NULL DEFAULT '[]'`},
 	}
 	for _, m := range migrations {
 		if cols[m.col] {
@@ -188,6 +206,7 @@ func (s *Store) CreateSlice(ctx context.Context, sl domain.Slice) error {
 		sl.LastVerdict = domain.VerdictPending
 	}
 	sl.Risk = domain.NormalizeRisk(sl.Risk)
+	sl.Needs = domain.NormalizeStringList(sl.Needs)
 	now := time.Now().UTC()
 	if sl.CreatedAt.IsZero() {
 		sl.CreatedAt = now
@@ -195,26 +214,44 @@ func (s *Store) CreateSlice(ctx context.Context, sl domain.Slice) error {
 	if sl.UpdatedAt.IsZero() {
 		sl.UpdatedAt = sl.CreatedAt
 	}
-	claimsJSON, err := marshalClaims(sl.Claims)
+	claimsJSON, err := marshalStringSlice(sl.Claims)
 	if err != nil {
 		return err
 	}
-	const q = `
-		INSERT INTO slices (id, repo, title, claims_json, intent_lock, branch, state, owner, lease_expires_at, attempt, last_verdict, risk, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-	_, err = s.db.ExecContext(ctx, q,
-		sl.ID, sl.Repo, sl.Title, claimsJSON, sl.IntentLock, sl.Branch,
-		string(sl.State), sl.Owner, formatOptTime(sl.LeaseExpiresAt), sl.Attempt,
-		string(sl.LastVerdict), string(sl.Risk), formatTime(sl.CreatedAt), formatTime(sl.UpdatedAt),
-	)
+	needsJSON, err := marshalStringSlice(sl.Needs)
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-			return fmt.Errorf("%w: slice %s", domain.ErrAlreadyExists, sl.ID)
-		}
-		return fmt.Errorf("insert slice: %w", err)
+		return err
 	}
-	return nil
+	return s.withTx(ctx, func(tx *sql.Tx) error {
+		if len(sl.Needs) > 0 {
+			all, err := loadSliceMapTx(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if err := domain.ValidateNeeds(sl.ID, sl.Needs, all); err != nil {
+				return err
+			}
+		}
+		const q = `
+			INSERT INTO slices (id, repo, title, claims_json, needs_json, intent_lock, branch, state, owner, lease_expires_at, attempt, last_verdict, risk, block_reason, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		_, err := tx.ExecContext(ctx, q,
+			sl.ID, sl.Repo, sl.Title, claimsJSON, needsJSON, sl.IntentLock, sl.Branch,
+			string(sl.State), sl.Owner, formatOptTime(sl.LeaseExpiresAt), sl.Attempt,
+			string(sl.LastVerdict), string(sl.Risk), strings.TrimSpace(sl.BlockReason),
+			formatTime(sl.CreatedAt), formatTime(sl.UpdatedAt),
+		)
+		if err != nil {
+			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+				return fmt.Errorf("%w: slice %s", domain.ErrAlreadyExists, sl.ID)
+			}
+			return fmt.Errorf("insert slice: %w", err)
+		}
+		return nil
+	})
 }
+
+const sliceSelectCols = `id, repo, title, claims_json, needs_json, intent_lock, branch, state, owner, lease_expires_at, attempt, last_verdict, risk, block_reason, created_at, updated_at`
 
 // GetSlice fetches a slice by ID.
 func (s *Store) GetSlice(ctx context.Context, id string) (domain.Slice, error) {
@@ -226,9 +263,7 @@ type queryRower interface {
 }
 
 func getSliceTx(ctx context.Context, q queryRower, id string) (domain.Slice, error) {
-	const stmt = `
-		SELECT id, repo, title, claims_json, intent_lock, branch, state, owner, lease_expires_at, attempt, last_verdict, risk, created_at, updated_at
-		FROM slices WHERE id = ?`
+	stmt := `SELECT ` + sliceSelectCols + ` FROM slices WHERE id = ?`
 	sl, err := scanSlice(q.QueryRowContext(ctx, stmt, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Slice{}, fmt.Errorf("%w: slice %s", domain.ErrNotFound, id)
@@ -239,11 +274,26 @@ func getSliceTx(ctx context.Context, q queryRower, id string) (domain.Slice, err
 	return sl, nil
 }
 
+func loadSliceMapTx(ctx context.Context, tx *sql.Tx) (map[string]domain.Slice, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+sliceSelectCols+` FROM slices ORDER BY created_at ASC, id ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("load slice map: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]domain.Slice)
+	for rows.Next() {
+		sl, err := scanSlice(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan slice: %w", err)
+		}
+		out[sl.ID] = sl
+	}
+	return out, rows.Err()
+}
+
 // ListSlices returns slices ordered by creation time, optionally filtered by state.
 func (s *Store) ListSlices(ctx context.Context, stateFilter string) ([]domain.Slice, error) {
-	query := `
-		SELECT id, repo, title, claims_json, intent_lock, branch, state, owner, lease_expires_at, attempt, last_verdict, risk, created_at, updated_at
-		FROM slices`
+	query := `SELECT ` + sliceSelectCols + ` FROM slices`
 	var args []any
 	if strings.TrimSpace(stateFilter) != "" {
 		if !domain.ValidState(domain.SliceState(stateFilter)) {
@@ -284,23 +334,169 @@ func (s *Store) ClaimSlice(ctx context.Context, id, owner string, ttl time.Durat
 		if err != nil {
 			return err
 		}
+		if len(sl.Needs) > 0 {
+			all, err := loadSliceMapTx(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if unmet := domain.UnmetNeeds(sl, all); len(unmet) > 0 {
+				return fmt.Errorf("%w: %s waits on %s", domain.ErrDepsNotMet, sl.ID, strings.Join(unmet, ", "))
+			}
+		}
 		if hasActiveOtherLease(sl, owner, nowUTC) {
 			return fmt.Errorf("%w: held by %s until %s", domain.ErrAlreadyClaimed, sl.Owner, sl.LeaseExpiresAt.Format(time.RFC3339))
 		}
-		nextState := sl.State
-		if sl.State == domain.StateSpec || sl.State == domain.StateLocked {
-			nextState = domain.StateClaimed
-		}
-		exp := nowUTC.Add(ttl)
-		sl.Owner = owner
-		sl.LeaseExpiresAt = &exp
-		sl.Attempt++
-		sl.State = nextState
-		sl.UpdatedAt = nowUTC
+		updated, err = applyClaimTx(ctx, tx, sl, owner, ttl, nowUTC)
+		return err
+	})
+	return updated, err
+}
 
-		const upd = `UPDATE slices SET owner = ?, lease_expires_at = ?, attempt = ?, state = ?, updated_at = ? WHERE id = ?`
-		if _, err := tx.ExecContext(ctx, upd, sl.Owner, formatTime(exp), sl.Attempt, string(sl.State), formatTime(sl.UpdatedAt), sl.ID); err != nil {
-			return fmt.Errorf("update claim: %w", err)
+func applyClaimTx(ctx context.Context, tx *sql.Tx, sl domain.Slice, owner string, ttl time.Duration, nowUTC time.Time) (domain.Slice, error) {
+	nextState := sl.State
+	if sl.State == domain.StateSpec || sl.State == domain.StateLocked {
+		nextState = domain.StateClaimed
+	}
+	exp := nowUTC.Add(ttl)
+	sl.Owner = owner
+	sl.LeaseExpiresAt = &exp
+	sl.Attempt++
+	sl.State = nextState
+	sl.BlockReason = ""
+	sl.UpdatedAt = nowUTC
+
+	const upd = `UPDATE slices SET owner = ?, lease_expires_at = ?, attempt = ?, state = ?, block_reason = '', updated_at = ? WHERE id = ?`
+	if _, err := tx.ExecContext(ctx, upd, sl.Owner, formatTime(exp), sl.Attempt, string(sl.State), formatTime(sl.UpdatedAt), sl.ID); err != nil {
+		return domain.Slice{}, fmt.Errorf("update claim: %w", err)
+	}
+	return sl, nil
+}
+
+// ClaimNextSlice atomically claims the oldest ready slice (matching optional repo) whose dependencies are all merged.
+func (s *Store) ClaimNextSlice(ctx context.Context, repo, owner string, ttl time.Duration, now time.Time) (domain.Slice, error) {
+	if strings.TrimSpace(owner) == "" {
+		return domain.Slice{}, fmt.Errorf("%w: owner is required", domain.ErrInvalidInput)
+	}
+	if ttl <= 0 {
+		return domain.Slice{}, fmt.Errorf("%w: ttl must be positive", domain.ErrInvalidInput)
+	}
+	repoFilter := strings.TrimSpace(repo)
+	nowUTC := normalizeTime(now)
+	var claimed domain.Slice
+
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT `+sliceSelectCols+` FROM slices ORDER BY created_at ASC, id ASC`)
+		if err != nil {
+			return fmt.Errorf("list candidate slices: %w", err)
+		}
+		defer rows.Close()
+
+		var ordered []domain.Slice
+		all := make(map[string]domain.Slice)
+		for rows.Next() {
+			sl, err := scanSlice(rows)
+			if err != nil {
+				return fmt.Errorf("scan slice: %w", err)
+			}
+			ordered = append(ordered, sl)
+			all[sl.ID] = sl
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+
+		for _, sl := range ordered {
+			if !isClaimNextCandidate(sl, repoFilter, owner, nowUTC, all) {
+				continue
+			}
+			claimed, err = applyClaimTx(ctx, tx, sl, owner, ttl, nowUTC)
+			return err
+		}
+		return domain.ErrNoReadySlice
+	})
+	return claimed, err
+}
+
+func isClaimNextCandidate(sl domain.Slice, repoFilter, owner string, now time.Time, all map[string]domain.Slice) bool {
+	if repoFilter != "" && sl.Repo != repoFilter {
+		return false
+	}
+	if sl.State != domain.StateSpec && sl.State != domain.StateLocked && sl.State != domain.StateRed {
+		return false
+	}
+	if hasActiveOtherLease(sl, owner, now) {
+		return false
+	}
+	return len(domain.UnmetNeeds(sl, all)) == 0
+}
+
+// SetSliceNeeds updates the dependency IDs for a slice after validating no cycles or missing refs.
+func (s *Store) SetSliceNeeds(ctx context.Context, id string, needs []string, now time.Time) (domain.Slice, error) {
+	if strings.TrimSpace(id) == "" {
+		return domain.Slice{}, fmt.Errorf("%w: slice id is required", domain.ErrInvalidInput)
+	}
+	cleaned := domain.NormalizeStringList(needs)
+	needsJSON, err := marshalStringSlice(cleaned)
+	if err != nil {
+		return domain.Slice{}, err
+	}
+	nowUTC := normalizeTime(now)
+	var updated domain.Slice
+
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
+		all, err := loadSliceMapTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		sl, ok := all[id]
+		if !ok {
+			return fmt.Errorf("%w: slice %s", domain.ErrNotFound, id)
+		}
+		if err := domain.ValidateNeeds(id, cleaned, all); err != nil {
+			return err
+		}
+		sl.Needs = cleaned
+		sl.UpdatedAt = nowUTC
+		if _, err := tx.ExecContext(ctx, `UPDATE slices SET needs_json = ?, updated_at = ? WHERE id = ?`, needsJSON, formatTime(nowUTC), id); err != nil {
+			return fmt.Errorf("update slice needs: %w", err)
+		}
+		updated = sl
+		return nil
+	})
+	return updated, err
+}
+
+// BlockSlice releases any active lease on id, records block_reason, and moves the slice to ready_for_human.
+func (s *Store) BlockSlice(ctx context.Context, id, owner, reason string, now time.Time) (domain.Slice, error) {
+	if strings.TrimSpace(id) == "" {
+		return domain.Slice{}, fmt.Errorf("%w: slice id is required", domain.ErrInvalidInput)
+	}
+	trimmedReason := strings.TrimSpace(reason)
+	if trimmedReason == "" {
+		return domain.Slice{}, fmt.Errorf("%w: block reason is required", domain.ErrInvalidInput)
+	}
+	nowUTC := normalizeTime(now)
+	var updated domain.Slice
+
+	err := s.withTx(ctx, func(tx *sql.Tx) error {
+		sl, err := getSliceTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !domain.CanBlockFrom(sl.State) {
+			return fmt.Errorf("%w: cannot block slice in state %s", domain.ErrInvalidTransition, sl.State)
+		}
+		if owner != "" && hasActiveOtherLease(sl, owner, nowUTC) {
+			return fmt.Errorf("%w: held by %s", domain.ErrNotLeaseOwner, sl.Owner)
+		}
+		sl.Owner = ""
+		sl.LeaseExpiresAt = nil
+		sl.State = domain.StateReadyForHuman
+		sl.BlockReason = trimmedReason
+		sl.UpdatedAt = nowUTC
+		const upd = `UPDATE slices SET owner = '', lease_expires_at = NULL, state = ?, block_reason = ?, updated_at = ? WHERE id = ?`
+		if _, err := tx.ExecContext(ctx, upd, string(sl.State), sl.BlockReason, formatTime(nowUTC), sl.ID); err != nil {
+			return fmt.Errorf("block slice: %w", err)
 		}
 		updated = sl
 		return nil
@@ -386,10 +582,13 @@ func (s *Store) UpdateSliceState(ctx context.Context, id string, next domain.Sli
 			candidate = risk
 		}
 		sl.Risk = domain.MaxRisk(candidate, floor)
+		if sl.State == domain.StateMerged {
+			sl.BlockReason = ""
+		}
 		sl.UpdatedAt = nowUTC
 
-		const upd = `UPDATE slices SET state = ?, last_verdict = ?, risk = ?, updated_at = ? WHERE id = ?`
-		if _, err := tx.ExecContext(ctx, upd, string(sl.State), string(sl.LastVerdict), string(sl.Risk), formatTime(sl.UpdatedAt), sl.ID); err != nil {
+		const upd = `UPDATE slices SET state = ?, last_verdict = ?, risk = ?, block_reason = ?, updated_at = ? WHERE id = ?`
+		if _, err := tx.ExecContext(ctx, upd, string(sl.State), string(sl.LastVerdict), string(sl.Risk), sl.BlockReason, formatTime(sl.UpdatedAt), sl.ID); err != nil {
 			return fmt.Errorf("update slice state: %w", err)
 		}
 		updated = sl
@@ -425,21 +624,31 @@ func (s *Store) RecordRun(ctx context.Context, ev domain.RunEvent) (domain.RunEv
 	if err := domain.ValidateRunEvent(ev); err != nil {
 		return domain.RunEvent{}, err
 	}
+	cleanedEvidence, err := domain.ValidateEvidence(ev.Evidence)
+	if err != nil {
+		return domain.RunEvent{}, err
+	}
+	ev.Evidence = cleanedEvidence
+	ev.Actor = strings.TrimSpace(ev.Actor)
 	ev.CreatedAt = normalizeTime(ev.CreatedAt)
+	evidenceJSON, err := marshalStringSlice(ev.Evidence)
+	if err != nil {
+		return domain.RunEvent{}, err
+	}
 
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	err = s.withTx(ctx, func(tx *sql.Tx) error {
 		sl, err := getSliceTx(ctx, tx, ev.SliceID)
 		if err != nil {
 			return err
 		}
 		const ins = `
-			INSERT INTO run_events (slice_id, harness, model, phase, verdict, duration_sec, tokens_in, tokens_out, cost_usd, amendments, footprint_findings, req_diff_direction, notes, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			INSERT INTO run_events (slice_id, harness, actor, model, phase, verdict, duration_sec, tokens_in, tokens_out, cost_usd, amendments, footprint_findings, req_diff_direction, notes, evidence_json, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		res, err := tx.ExecContext(ctx, ins,
-			ev.SliceID, ev.Harness, ev.Model, ev.Phase, string(ev.Verdict),
+			ev.SliceID, ev.Harness, ev.Actor, ev.Model, ev.Phase, string(ev.Verdict),
 			ev.DurationSec, ev.TokensIn, ev.TokensOut, ev.CostUSD,
 			ev.Amendments, ev.FootprintFindings, ev.ReqDiffDirection,
-			ev.Notes, formatTime(ev.CreatedAt),
+			ev.Notes, evidenceJSON, formatTime(ev.CreatedAt),
 		)
 		if err != nil {
 			return fmt.Errorf("insert run event: %w", err)
@@ -467,7 +676,7 @@ func (s *Store) ListRuns(ctx context.Context, sliceID string, limit int) ([]doma
 		limit = 50
 	}
 	query := `
-		SELECT id, slice_id, harness, model, phase, verdict, duration_sec, tokens_in, tokens_out, cost_usd, amendments, footprint_findings, req_diff_direction, notes, created_at
+		SELECT id, slice_id, harness, actor, model, phase, verdict, duration_sec, tokens_in, tokens_out, cost_usd, amendments, footprint_findings, req_diff_direction, notes, evidence_json, created_at
 		FROM run_events`
 	var args []any
 	if strings.TrimSpace(sliceID) != "" {
@@ -526,7 +735,7 @@ func (s *Store) QueryRuns(ctx context.Context, filter domain.RunFilter) ([]domai
 
 func buildRunQuery(f domain.RunFilter) (string, []any) {
 	query := `
-		SELECT r.id, r.slice_id, r.harness, r.model, r.phase, r.verdict, r.duration_sec, r.tokens_in, r.tokens_out, r.cost_usd, r.amendments, r.footprint_findings, r.req_diff_direction, r.notes, r.created_at
+		SELECT r.id, r.slice_id, r.harness, r.actor, r.model, r.phase, r.verdict, r.duration_sec, r.tokens_in, r.tokens_out, r.cost_usd, r.amendments, r.footprint_findings, r.req_diff_direction, r.notes, r.evidence_json, r.created_at
 		FROM run_events r`
 	if f.Repo != "" {
 		query += " JOIN slices s ON s.id = r.slice_id"
@@ -655,6 +864,7 @@ func scanSlice(sc scanner) (domain.Slice, error) {
 	var (
 		sl         domain.Slice
 		claimsJSON string
+		needsJSON  string
 		stateStr   string
 		verdictStr string
 		riskStr    string
@@ -663,8 +873,8 @@ func scanSlice(sc scanner) (domain.Slice, error) {
 		updatedStr string
 	)
 	err := sc.Scan(
-		&sl.ID, &sl.Repo, &sl.Title, &claimsJSON, &sl.IntentLock, &sl.Branch,
-		&stateStr, &sl.Owner, &leaseStr, &sl.Attempt, &verdictStr, &riskStr, &createdStr, &updatedStr,
+		&sl.ID, &sl.Repo, &sl.Title, &claimsJSON, &needsJSON, &sl.IntentLock, &sl.Branch,
+		&stateStr, &sl.Owner, &leaseStr, &sl.Attempt, &verdictStr, &riskStr, &sl.BlockReason, &createdStr, &updatedStr,
 	)
 	if err != nil {
 		return domain.Slice{}, err
@@ -674,6 +884,12 @@ func scanSlice(sc scanner) (domain.Slice, error) {
 	sl.Risk = domain.NormalizeRisk(domain.RiskLevel(riskStr))
 	if err := json.Unmarshal([]byte(claimsJSON), &sl.Claims); err != nil {
 		return domain.Slice{}, fmt.Errorf("decode claims: %w", err)
+	}
+	if err := json.Unmarshal([]byte(needsJSON), &sl.Needs); err != nil {
+		return domain.Slice{}, fmt.Errorf("decode needs: %w", err)
+	}
+	if len(sl.Needs) == 0 {
+		sl.Needs = nil
 	}
 	if leaseStr.Valid && leaseStr.String != "" {
 		t, err := time.Parse(time.RFC3339Nano, leaseStr.String)
@@ -693,20 +909,27 @@ func scanSlice(sc scanner) (domain.Slice, error) {
 
 func scanRunEvent(sc scanner) (domain.RunEvent, error) {
 	var (
-		ev         domain.RunEvent
-		verdictStr string
-		createdStr string
+		ev           domain.RunEvent
+		verdictStr   string
+		evidenceJSON string
+		createdStr   string
 	)
 	err := sc.Scan(
-		&ev.ID, &ev.SliceID, &ev.Harness, &ev.Model, &ev.Phase, &verdictStr,
+		&ev.ID, &ev.SliceID, &ev.Harness, &ev.Actor, &ev.Model, &ev.Phase, &verdictStr,
 		&ev.DurationSec, &ev.TokensIn, &ev.TokensOut, &ev.CostUSD,
 		&ev.Amendments, &ev.FootprintFindings, &ev.ReqDiffDirection,
-		&ev.Notes, &createdStr,
+		&ev.Notes, &evidenceJSON, &createdStr,
 	)
 	if err != nil {
 		return domain.RunEvent{}, err
 	}
 	ev.Verdict = domain.Verdict(verdictStr)
+	if err := json.Unmarshal([]byte(evidenceJSON), &ev.Evidence); err != nil {
+		return domain.RunEvent{}, fmt.Errorf("decode evidence: %w", err)
+	}
+	if len(ev.Evidence) == 0 {
+		ev.Evidence = nil
+	}
 	ev.CreatedAt, err = time.Parse(time.RFC3339Nano, createdStr)
 	if err != nil {
 		return domain.RunEvent{}, fmt.Errorf("parse created_at: %w", err)
@@ -714,13 +937,13 @@ func scanRunEvent(sc scanner) (domain.RunEvent, error) {
 	return ev, nil
 }
 
-func marshalClaims(claims []string) (string, error) {
-	if claims == nil {
-		claims = []string{}
+func marshalStringSlice(items []string) (string, error) {
+	if items == nil {
+		items = []string{}
 	}
-	b, err := json.Marshal(claims)
+	b, err := json.Marshal(items)
 	if err != nil {
-		return "", fmt.Errorf("marshal claims: %w", err)
+		return "", fmt.Errorf("marshal string slice: %w", err)
 	}
 	return string(b), nil
 }

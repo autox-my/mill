@@ -21,6 +21,7 @@ export interface Slice {
   repo: string;
   title: string;
   claims?: string[];
+  needs?: string[];
   intent_lock?: string;
   branch?: string;
   state: SliceState;
@@ -29,6 +30,7 @@ export interface Slice {
   attempt: number;
   last_verdict: Verdict;
   risk: RiskLevel;
+  block_reason?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -37,6 +39,7 @@ export interface RunEvent {
   id: number;
   slice_id: string;
   harness: string;
+  actor?: string;
   model?: string;
   phase: string;
   verdict: Verdict;
@@ -48,7 +51,14 @@ export interface RunEvent {
   footprint_findings: number;
   req_diff_direction?: string;
   notes?: string;
+  evidence?: string[];
   created_at?: string;
+}
+
+export interface SessionInfo {
+  authenticated: boolean;
+  auth_method?: string;
+  user?: string;
 }
 
 export interface TelemetryBreakdown {

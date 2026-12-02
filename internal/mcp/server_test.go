@@ -126,17 +126,20 @@ func TestMCP_LifecycleAndToolsList(t *testing.T) {
 	if err := json.Unmarshal(resps[1].Result, &listRes); err != nil {
 		t.Fatalf("unmarshal tools/list: %v", err)
 	}
-	if len(listRes.Tools) != 7 {
-		t.Fatalf("expected 7 tools, got %d", len(listRes.Tools))
+	if len(listRes.Tools) != 10 {
+		t.Fatalf("expected 10 tools, got %d", len(listRes.Tools))
 	}
 	want := map[string]bool{
-		"create_slice": false,
-		"list_slices":  false,
-		"claim_slice":  false,
-		"renew_lease":  false,
-		"update_slice": false,
-		"record_run":   false,
-		"list_runs":    false,
+		"create_slice":     false,
+		"list_slices":      false,
+		"claim_slice":      false,
+		"claim_next_slice": false,
+		"renew_lease":      false,
+		"set_slice_needs":  false,
+		"block_slice":      false,
+		"update_slice":     false,
+		"record_run":       false,
+		"list_runs":        false,
 	}
 	for _, tool := range listRes.Tools {
 		if _, ok := want[tool.Name]; !ok {
@@ -269,7 +272,16 @@ func (failingStore) ListSlices(context.Context, string) ([]domain.Slice, error) 
 func (failingStore) ClaimSlice(context.Context, string, string, time.Duration, time.Time) (domain.Slice, error) {
 	return domain.Slice{}, errors.New("db connection lost")
 }
+func (failingStore) ClaimNextSlice(context.Context, string, string, time.Duration, time.Time) (domain.Slice, error) {
+	return domain.Slice{}, errors.New("db connection lost")
+}
 func (failingStore) RenewLease(context.Context, string, string, time.Duration, time.Time) (domain.Slice, error) {
+	return domain.Slice{}, errors.New("db connection lost")
+}
+func (failingStore) SetSliceNeeds(context.Context, string, []string, time.Time) (domain.Slice, error) {
+	return domain.Slice{}, errors.New("db connection lost")
+}
+func (failingStore) BlockSlice(context.Context, string, string, string, time.Time) (domain.Slice, error) {
 	return domain.Slice{}, errors.New("db connection lost")
 }
 func (failingStore) UpdateSliceState(context.Context, string, domain.SliceState, domain.Verdict, domain.RiskLevel, time.Time) (domain.Slice, error) {

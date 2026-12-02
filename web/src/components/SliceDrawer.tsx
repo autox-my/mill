@@ -9,21 +9,26 @@ import { cn } from "@/lib/utils";
 
 interface SliceDrawerProps {
   slice: Slice | null;
+  allSlices: Slice[];
   allRuns: RunEvent[];
   isSnapshot: boolean;
   pollTick: number;
+  onOpenSlice: (sl: Slice) => void;
   onClose: () => void;
   onAnnounce: (msg: string) => void;
 }
 
 export function SliceDrawer({
   slice,
+  allSlices,
   allRuns,
   isSnapshot,
   pollTick,
+  onOpenSlice,
   onClose,
   onAnnounce,
 }: SliceDrawerProps) {
+  const sliceMap = new Map(allSlices.map((s) => [s.id, s]));
   const [runs, setRuns] = useState<RunEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -123,14 +128,20 @@ export function SliceDrawer({
                 <span
                   className={cn(
                     "min-w-0 break-words text-[13px]",
-                    isHighRisk ? "font-medium text-[var(--red)]" : "text-[var(--muted)]"
+                    isHighRisk
+                      ? "font-medium text-[var(--red)]"
+                      : slice.block_reason
+                        ? "font-medium text-[var(--amber)]"
+                        : "text-[var(--muted)]"
                   )}
                 >
-                  {isHighRisk
-                    ? "High merge risk — review diff and run check.sh in Git before ratifying."
-                    : isReady
-                      ? "Ready for human ratification in Git."
-                      : lease?.text}
+                  {slice.block_reason
+                    ? `Blocked: ${slice.block_reason}`
+                    : isHighRisk
+                      ? "High merge risk — review diff and run check.sh in Git before ratifying."
+                      : isReady
+                        ? "Ready for human ratification in Git."
+                        : lease?.text}
                 </span>
               </div>
 
@@ -154,6 +165,36 @@ export function SliceDrawer({
                 <dd className="m-0 min-w-0 break-all font-mono">{slice.intent_lock || "—"}</dd>
                 <dt className="text-[var(--muted)]">Claims</dt>
                 <dd className="m-0 min-w-0 break-words font-mono">{(slice.claims ?? []).join(", ") || "—"}</dd>
+                {(slice.needs?.length ?? 0) > 0 && (
+                  <>
+                    <dt className="text-[var(--muted)]">Needs</dt>
+                    <dd className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 font-mono">
+                      {(slice.needs ?? []).map((depId) => {
+                        const dep = sliceMap.get(depId);
+                        const met = dep?.state === "merged";
+                        return dep ? (
+                          <button
+                            key={depId}
+                            type="button"
+                            onClick={() => onOpenSlice(dep)}
+                            className={cn(
+                              "cursor-pointer rounded px-1.5 py-0.5 text-[12px] underline underline-offset-2",
+                              met
+                                ? "bg-[var(--green-bg)] text-[var(--green)]"
+                                : "bg-[var(--amber-bg)] text-[var(--amber)]"
+                            )}
+                          >
+                            {depId} ({met ? "merged" : dep.state})
+                          </button>
+                        ) : (
+                          <span key={depId} className="rounded bg-[var(--surface)] px-1.5 py-0.5 text-[12px] text-[var(--muted)]">
+                            {depId}
+                          </span>
+                        );
+                      })}
+                    </dd>
+                  </>
+                )}
                 <dt className="text-[var(--muted)]">Lease</dt>
                 <dd className="m-0 min-w-0 break-words font-mono">
                   {lease?.text} (attempt {slice.attempt})
@@ -235,7 +276,8 @@ export function SliceDrawer({
                         >
                           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                             <span className="min-w-0 break-words font-mono text-[13px]">
-                              #{r.id} · {r.harness} ({r.phase})
+                              #{r.id} · {r.harness}
+                              {r.actor ? ` via ${r.actor}` : ""} ({r.phase})
                             </span>
                             <div className="flex shrink-0 items-center gap-2">
                               <span title={t.full} className="font-mono text-[12px] text-[var(--muted)]">
@@ -264,6 +306,31 @@ export function SliceDrawer({
                           {r.notes && (
                             <div className="min-w-0 break-words [overflow-wrap:anywhere] text-[13px]">
                               {r.notes}
+                            </div>
+                          )}
+                          {(r.evidence?.length ?? 0) > 0 && (
+                            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 font-mono text-[12px]">
+                              {(r.evidence ?? []).map((item) =>
+                                /^https?:\/\//i.test(item) ? (
+                                  <a
+                                    key={item}
+                                    href={item}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="max-w-full truncate rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--accent)] underline underline-offset-2 hover:border-[var(--accent)]"
+                                  >
+                                    {item}
+                                  </a>
+                                ) : (
+                                  <span
+                                    key={item}
+                                    className="max-w-full truncate rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--muted)]"
+                                    title={item}
+                                  >
+                                    {item}
+                                  </span>
+                                )
+                              )}
                             </div>
                           )}
                         </div>

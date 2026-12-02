@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/autox-my/mill/internal/domain"
+	"github.com/autox-my/mill/internal/events"
 	"github.com/autox-my/mill/internal/httpapi"
 	"github.com/autox-my/mill/internal/httpclient"
 	"github.com/autox-my/mill/internal/ingest"
@@ -59,6 +60,7 @@ func commandTable() map[string]commandFunc {
 		"serve":   cmdServe,
 		"ingest":  cmdIngest,
 		"improve": cmdImprove,
+		"tail":    cmdTail,
 	}
 }
 
@@ -110,7 +112,7 @@ func extractDBFlag(args []string) (string, []string, error) {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "usage: mill [--db <path>] <init|slice|run|stats|mcp|serve|ingest|improve>")
+	fmt.Fprintln(w, "usage: mill [--db <path>] <init|slice|run|stats|mcp|serve|ingest|improve|tail>")
 }
 
 type millStore interface {
@@ -151,7 +153,7 @@ func cmdInit(dbPath string, stdout, stderr io.Writer) int {
 
 func cmdSlice(dbPath string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: mill slice <create|list|claim|renew|update> [flags]")
+		fmt.Fprintln(stderr, "usage: mill slice <create|list|claim|renew|needs|block|update|wait|run> [flags]")
 		return 2
 	}
 	switch args[0] {
@@ -163,8 +165,16 @@ func cmdSlice(dbPath string, args []string, stdout, stderr io.Writer) int {
 		return cmdSliceLease(dbPath, args[1:], true, stdout, stderr)
 	case "renew":
 		return cmdSliceLease(dbPath, args[1:], false, stdout, stderr)
+	case "needs":
+		return cmdSliceNeeds(dbPath, args[1:], stdout, stderr)
+	case "block":
+		return cmdSliceBlock(dbPath, args[1:], stdout, stderr)
 	case "update":
 		return cmdSliceUpdate(dbPath, args[1:], stdout, stderr)
+	case "wait":
+		return cmdSliceWait(dbPath, args[1:], stdout, stderr)
+	case "run":
+		return cmdSliceRun(dbPath, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown slice subcommand %q\n", args[0])
 		return 2
@@ -177,6 +187,7 @@ func cmdSliceCreate(dbPath string, args []string, stdout, stderr io.Writer) int 
 	repo := fs.String("repo", "", "repository")
 	title := fs.String("title", "", "slice title")
 	claimsCSV := fs.String("claims", "", "comma-separated claim IDs")
+	needsCSV := fs.String("needs", "", "comma-separated prerequisite slice IDs")
 	branch := fs.String("branch", "", "git branch")
 	lockPath := fs.String("lock", "", "intent lock path")
 	if err := fs.Parse(args); err != nil {
@@ -194,6 +205,7 @@ func cmdSliceCreate(dbPath string, args []string, stdout, stderr io.Writer) int 
 		Repo:       *repo,
 		Title:      *title,
 		Claims:     splitCSV(*claimsCSV),
+		Needs:      splitCSV(*needsCSV),
 		Branch:     *branch,
 		IntentLock: *lockPath,
 	}
@@ -242,7 +254,11 @@ func cmdSliceLease(dbPath string, args []string, isClaim bool, stdout, stderr io
 	fs := newFlagSet(name, stderr)
 	id := fs.String("id", "", "slice id")
 	owner := fs.String("owner", "", "owner id")
+	asProfile := fs.String("as", "", "optional agent profile (defaults to MILL_PROFILE)")
 	ttl := fs.Duration("ttl", 30*time.Minute, "lease duration")
+	next := fs.Bool("next", false, "claim the oldest ready slice (claim only)")
+	repo := fs.String("repo", "", "optional repo filter when using --next")
+	waitDur := fs.Duration("wait", 0, "optional duration to wait for a ready slice when using --next")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -253,15 +269,18 @@ func cmdSliceLease(dbPath string, args []string, isClaim bool, stdout, stderr io
 	}
 	defer st.Close()
 
+	effOwner := resolveDelegatedOwner(*asProfile, *owner)
 	var (
 		sl  domain.Slice
 		err error
 	)
 	now := time.Now().UTC()
-	if isClaim {
-		sl, err = st.ClaimSlice(context.Background(), *id, *owner, *ttl, now)
+	if isClaim && *next {
+		sl, err = claimNextWithWait(context.Background(), st, *repo, effOwner, *ttl, *waitDur)
+	} else if isClaim {
+		sl, err = st.ClaimSlice(context.Background(), *id, effOwner, *ttl, now)
 	} else {
-		sl, err = st.RenewLease(context.Background(), *id, *owner, *ttl, now)
+		sl, err = st.RenewLease(context.Background(), *id, effOwner, *ttl, now)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
@@ -270,6 +289,28 @@ func cmdSliceLease(dbPath string, args []string, isClaim bool, stdout, stderr io
 	fmt.Fprintf(stdout, "%s\towner=%s\tattempt=%d\texpires=%s\n",
 		sl.ID, sl.Owner, sl.Attempt, sl.LeaseExpiresAt.Format(time.RFC3339))
 	return 0
+}
+
+func claimNextWithWait(ctx context.Context, st millStore, repo, owner string, ttl, waitDur time.Duration) (domain.Slice, error) {
+	sl, err := st.ClaimNextSlice(ctx, repo, owner, ttl, time.Now().UTC())
+	if err == nil || !errors.Is(err, domain.ErrNoReadySlice) || waitDur <= 0 {
+		return sl, err
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, waitDur)
+	defer cancel()
+	ticker := time.NewTicker(300 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-waitCtx.Done():
+			return domain.Slice{}, domain.ErrNoReadySlice
+		case <-ticker.C:
+			sl, err := st.ClaimNextSlice(waitCtx, repo, owner, ttl, time.Now().UTC())
+			if err == nil || !errors.Is(err, domain.ErrNoReadySlice) {
+				return sl, err
+			}
+		}
+	}
 }
 
 func cmdSliceUpdate(dbPath string, args []string, stdout, stderr io.Writer) int {
@@ -319,6 +360,7 @@ func cmdRunRecord(dbPath string, args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("run record", stderr)
 	sliceID := fs.String("slice", "", "slice id")
 	harness := fs.String("harness", "", "harness name")
+	actor := fs.String("actor", "", "optional authorizing human/service actor")
 	model := fs.String("model", "", "model name")
 	phase := fs.String("phase", "", "sdls phase")
 	verdict := fs.String("verdict", "", "verdict")
@@ -330,6 +372,8 @@ func cmdRunRecord(dbPath string, args []string, stdout, stderr io.Writer) int {
 	findings := fs.Int("findings", 0, "footprint findings")
 	reqDiff := fs.String("req-diff", "", "req diff direction")
 	notes := fs.String("notes", "", "notes")
+	var evidence stringListFlag
+	fs.Var(&evidence, "evidence", "proof URL or artifact path (repeatable or comma-separated)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -343,6 +387,7 @@ func cmdRunRecord(dbPath string, args []string, stdout, stderr io.Writer) int {
 	ev, err := st.RecordRun(context.Background(), domain.RunEvent{
 		SliceID:           *sliceID,
 		Harness:           *harness,
+		Actor:             *actor,
 		Model:             *model,
 		Phase:             *phase,
 		Verdict:           domain.Verdict(*verdict),
@@ -354,6 +399,7 @@ func cmdRunRecord(dbPath string, args []string, stdout, stderr io.Writer) int {
 		FootprintFindings: *findings,
 		ReqDiffDirection:  *reqDiff,
 		Notes:             *notes,
+		Evidence:          []string(evidence),
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "run record: %v\n", err)
@@ -449,6 +495,9 @@ func cmdServe(dbPath string, args []string, _ io.Reader, stdout, stderr io.Write
 		defaultAddr = defaultHTTPAddr
 	}
 	addr := fs.String("addr", defaultAddr, "HTTP listen address")
+	defaultTS := envBool("MILL_TAILSCALE_AUTH")
+	tailscaleAuth := fs.Bool("tailscale-auth", defaultTS, "trust Tailscale-User-Login headers on loopback (behind tailscale serve)")
+	tailscaleUsers := fs.String("tailscale-users", strings.TrimSpace(os.Getenv("MILL_TAILSCALE_USERS")), "optional comma-separated allowlist of Tailscale logins")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -470,13 +519,17 @@ func cmdServe(dbPath string, args []string, _ io.Reader, stdout, stderr io.Write
 	}
 	defer whStore.Close()
 
+	broker := events.NewBroker(0)
 	srv := &http.Server{
 		Addr: *addr,
 		Handler: httpapi.NewHandlerWithConfig(httpapi.Config{
-			Store:          st,
-			APIToken:       token,
-			UIHandler:      webui.Handler(),
-			WebhookHandler: webhooks.NewHandler(webhooks.LoadConfigFromEnv(st, whStore)),
+			Store:                 st,
+			APIToken:              token,
+			UIHandler:             webui.Handler(),
+			WebhookHandler:        webhooks.NewHandler(webhooks.LoadConfigFromEnv(st, whStore)),
+			Broker:                broker,
+			TrustTailscaleHeaders: *tailscaleAuth,
+			TailscaleAllowedUsers: splitCSV(*tailscaleUsers),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -629,6 +682,11 @@ func writeJSON(stdout, stderr io.Writer, v any) int {
 		return 1
 	}
 	return 0
+}
+
+func envBool(key string) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	return v == "1" || v == "true" || v == "yes"
 }
 
 func splitCSV(raw string) []string {

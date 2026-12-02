@@ -1,0 +1,47 @@
+schema: intentgate.lock/1
+id: 01M8VJAJXX33H20MN1J17EN3YN
+revision: 1
+base_ref: main
+root_intent:
+  sha256: cc71ee591ebb0a6fe39db8692e4a7e2c892ab420d3d0a8f8ad8f8ceb706af19f
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: Domain and SQLite store support slice DAG needs (with cycle and unmet-dependency guards), structured block_reason via BlockSlice, atomic ClaimNextSlice, and RunEvent actor + XSS-safe evidence links
+    footprint:
+      - internal/domain/**
+      - internal/store/**
+  - id: C2
+    text: In-process SSE broker, HTTP API routes (/needs, /block, /claim-next, /events), loopback-guarded Tailscale identity auth, HTTP client, and MCP tools are implemented and tested
+    footprint:
+      - internal/events/**
+      - internal/httpapi/**
+      - internal/httpclient/**
+      - internal/mcp/**
+      - deploy/proxmox/mill.env.example
+  - id: C3
+    text: CLI supports mill slice needs/block/wait/run, claim --next, delegated --as/MILL_PROFILE, --evidence, --tailscale-auth, and mill tail
+    footprint:
+      - cmd/mill/**
+  - id: C4
+    text: React Web UI displays needs, block_reason, actor provenance, clickable evidence links, live SSE updates, and Tailscale session state, with rebuilt dist bundle
+    footprint:
+      - web/src/**
+      - internal/webui/dist/**
+  - id: C5
+    text: First-party mill agent skill is documented at skills/mill/SKILL.md
+    footprint:
+      - skills/mill/SKILL.md
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T14:25:20Z"
+  method: cli-confirm
+  review_duration_ms: 9686
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:369f014e5ea5b786902ef76c6f487dc7dd8bb76df6fdd9b18aab96081e4cd080

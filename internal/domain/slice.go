@@ -52,6 +52,8 @@ var (
 	ErrNotLeaseOwner     = errors.New("caller does not hold an active lease")
 	ErrInvalidTransition = errors.New("invalid slice state transition")
 	ErrInvalidInput      = errors.New("invalid input")
+	ErrDepsNotMet        = errors.New("slice dependencies not yet merged")
+	ErrNoReadySlice      = errors.New("no ready slice available")
 )
 
 var allowedTransitions = map[SliceState][]SliceState{
@@ -78,6 +80,7 @@ type Slice struct {
 	Repo           string     `json:"repo"`
 	Title          string     `json:"title"`
 	Claims         []string   `json:"claims"`
+	Needs          []string   `json:"needs,omitempty"`
 	IntentLock     string     `json:"intent_lock,omitempty"`
 	Branch         string     `json:"branch,omitempty"`
 	State          SliceState `json:"state"`
@@ -86,6 +89,7 @@ type Slice struct {
 	Attempt        int        `json:"attempt"`
 	LastVerdict    Verdict    `json:"last_verdict"`
 	Risk           RiskLevel  `json:"risk"`
+	BlockReason    string     `json:"block_reason,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
@@ -95,6 +99,7 @@ type RunEvent struct {
 	ID                int64     `json:"id"`
 	SliceID           string    `json:"slice_id"`
 	Harness           string    `json:"harness"`
+	Actor             string    `json:"actor,omitempty"`
 	Model             string    `json:"model,omitempty"`
 	Phase             string    `json:"phase"`
 	Verdict           Verdict   `json:"verdict"`
@@ -106,6 +111,7 @@ type RunEvent struct {
 	FootprintFindings int       `json:"footprint_findings"`
 	ReqDiffDirection  string    `json:"req_diff_direction,omitempty"`
 	Notes             string    `json:"notes,omitempty"`
+	Evidence          []string  `json:"evidence,omitempty"`
 	CreatedAt         time.Time `json:"created_at"`
 }
 
@@ -383,7 +389,115 @@ func ValidateRunEvent(ev RunEvent) error {
 	if ev.CostUSD < 0 || math.IsNaN(ev.CostUSD) || math.IsInf(ev.CostUSD, 0) {
 		return fmt.Errorf("%w: cost_usd must be non-negative and finite", ErrInvalidInput)
 	}
+	if _, err := ValidateEvidence(ev.Evidence); err != nil {
+		return err
+	}
 	return nil
+}
+
+// MaxEvidenceItems bounds the number of evidence links/paths attached to a single run event.
+const MaxEvidenceItems = 10
+
+// NormalizeStringList trims and deduplicates a string slice while preserving order.
+func NormalizeStringList(items []string) []string {
+	seen := make(map[string]bool, len(items))
+	var out []string
+	for _, raw := range items {
+		v := strings.TrimSpace(raw)
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
+}
+
+// ValidateEvidence trims, deduplicates, and rejects unsafe URL schemes on evidence links.
+func ValidateEvidence(items []string) ([]string, error) {
+	cleaned := NormalizeStringList(items)
+	if len(cleaned) > MaxEvidenceItems {
+		return nil, fmt.Errorf("%w: at most %d evidence items allowed", ErrInvalidInput, MaxEvidenceItems)
+	}
+	for _, item := range cleaned {
+		lower := strings.ToLower(item)
+		if strings.HasPrefix(lower, "javascript:") || strings.HasPrefix(lower, "data:") || strings.HasPrefix(lower, "vbscript:") {
+			return nil, fmt.Errorf("%w: unsafe evidence scheme in %q", ErrInvalidInput, item)
+		}
+	}
+	return cleaned, nil
+}
+
+// ValidateNeeds verifies that sliceID's dependency IDs exist, do not reference self, and introduce no cycles.
+func ValidateNeeds(sliceID string, needs []string, all map[string]Slice) error {
+	cleaned := NormalizeStringList(needs)
+	for _, dep := range cleaned {
+		if dep == sliceID {
+			return fmt.Errorf("%w: slice %s cannot depend on itself", ErrInvalidInput, sliceID)
+		}
+		if _, ok := all[dep]; !ok {
+			return fmt.Errorf("%w: dependency slice %s", ErrNotFound, dep)
+		}
+		if hasPathTo(dep, sliceID, all, make(map[string]bool)) {
+			return fmt.Errorf("%w: dependency cycle detected between %s and %s", ErrInvalidInput, sliceID, dep)
+		}
+	}
+	return nil
+}
+
+func hasPathTo(start, target string, all map[string]Slice, visited map[string]bool) bool {
+	if start == target {
+		return true
+	}
+	if visited[start] {
+		return false
+	}
+	visited[start] = true
+	sl, ok := all[start]
+	if !ok {
+		return false
+	}
+	for _, dep := range sl.Needs {
+		if hasPathTo(dep, target, all, visited) {
+			return true
+		}
+	}
+	return false
+}
+
+// UnmetNeeds returns dependency slice IDs that are not yet in StateMerged.
+func UnmetNeeds(sl Slice, all map[string]Slice) []string {
+	var unmet []string
+	for _, dep := range sl.Needs {
+		target, ok := all[dep]
+		if !ok || target.State != StateMerged {
+			unmet = append(unmet, dep)
+		}
+	}
+	return unmet
+}
+
+// CanBlockFrom reports whether a slice in state can be explicitly blocked for human attention.
+func CanBlockFrom(state SliceState) bool {
+	switch state {
+	case StateClaimed, StateRed, StateGreen, StateInReview, StateReadyForHuman:
+		return true
+	default:
+		return false
+	}
+}
+
+// FormatDelegatedOwner combines an optional agent profile (--as / MILL_PROFILE) with a base human owner.
+func FormatDelegatedOwner(profile, baseOwner string) string {
+	p := strings.TrimSpace(profile)
+	o := strings.TrimSpace(baseOwner)
+	if p == "" {
+		return o
+	}
+	if o == "" || o == p || strings.Contains(o, " via ") {
+		return p
+	}
+	return p + " via " + o
 }
 
 // ComputeCycleTime computes average, median (p50), and max cycle time in seconds for merged slices.

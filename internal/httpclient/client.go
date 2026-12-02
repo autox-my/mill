@@ -2,6 +2,7 @@
 package httpclient
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/autox-my/mill/internal/domain"
+	"github.com/autox-my/mill/internal/events"
 )
 
 const defaultTimeout = 15 * time.Second
@@ -80,9 +82,37 @@ func (c *Client) ClaimSlice(ctx context.Context, id, owner string, ttl time.Dura
 	return c.postLease(ctx, id, "claim", owner, ttl)
 }
 
+// ClaimNextSlice atomically claims the next ready slice on the remote board.
+func (c *Client) ClaimNextSlice(ctx context.Context, repo, owner string, ttl time.Duration, _ time.Time) (domain.Slice, error) {
+	payload := map[string]string{
+		"repo":  repo,
+		"owner": owner,
+		"ttl":   ttl.String(),
+	}
+	var out domain.Slice
+	err := c.doJSON(ctx, http.MethodPost, "/slices/claim-next", payload, &out)
+	return out, err
+}
+
 // RenewLease extends an active lease on the remote board.
 func (c *Client) RenewLease(ctx context.Context, id, owner string, ttl time.Duration, _ time.Time) (domain.Slice, error) {
 	return c.postLease(ctx, id, "renew", owner, ttl)
+}
+
+// SetSliceNeeds updates slice dependencies on the remote board.
+func (c *Client) SetSliceNeeds(ctx context.Context, id string, needs []string, _ time.Time) (domain.Slice, error) {
+	payload := map[string][]string{"needs": needs}
+	var out domain.Slice
+	err := c.doJSON(ctx, http.MethodPost, "/slices/"+url.PathEscape(id)+"/needs", payload, &out)
+	return out, err
+}
+
+// BlockSlice releases an active lease and records a human blocker reason on the remote board.
+func (c *Client) BlockSlice(ctx context.Context, id, owner, reason string, _ time.Time) (domain.Slice, error) {
+	payload := map[string]string{"owner": owner, "reason": reason}
+	var out domain.Slice
+	err := c.doJSON(ctx, http.MethodPost, "/slices/"+url.PathEscape(id)+"/block", payload, &out)
+	return out, err
 }
 
 func (c *Client) postLease(ctx context.Context, id, action, owner string, ttl time.Duration) (domain.Slice, error) {
@@ -162,6 +192,62 @@ func (c *Client) Stats(ctx context.Context) (domain.StatsSummary, error) {
 	return out, err
 }
 
+// StreamEvents subscribes to live board events via GET /events (SSE) until ctx is canceled.
+func (c *Client) StreamEvents(ctx context.Context, afterSeq int64, sliceID, repo string, onEvent func(events.Event) bool) error {
+	q := url.Values{}
+	if afterSeq > 0 {
+		q.Set("after", strconv.FormatInt(afterSeq, 10))
+	}
+	if strings.TrimSpace(sliceID) != "" {
+		q.Set("slice_id", strings.TrimSpace(sliceID))
+	}
+	if strings.TrimSpace(repo) != "" {
+		q.Set("repo", strings.TrimSpace(repo))
+	}
+	p := "/events"
+	if encoded := q.Encode(); encoded != "" {
+		p += "?" + encoded
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+p, nil)
+	if err != nil {
+		return fmt.Errorf("build events request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Accept", "text/event-stream")
+
+	streamClient := &http.Client{}
+	resp, err := streamClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("stream %s: %w", p, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		return mapHTTPError(resp.StatusCode, body)
+	}
+	return readSSEStream(resp.Body, onEvent)
+}
+
+func readSSEStream(r io.Reader, onEvent func(events.Event) bool) error {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 16*1024), 512*1024)
+	for scanner.Scan() {
+		line := scanner.Text()
+		data, ok := strings.CutPrefix(line, "data: ")
+		if !ok {
+			continue
+		}
+		var ev events.Event
+		if err := json.Unmarshal([]byte(data), &ev); err != nil {
+			continue
+		}
+		if !onEvent(ev) {
+			return nil
+		}
+	}
+	return scanner.Err()
+}
+
 func (c *Client) doJSON(ctx context.Context, method, path string, in, out any) error {
 	var bodyReader io.Reader
 	if in != nil {
@@ -210,6 +296,9 @@ func mapHTTPError(status int, body []byte) error {
 	}
 	switch status {
 	case http.StatusNotFound:
+		if strings.Contains(msg, domain.ErrNoReadySlice.Error()) {
+			return fmt.Errorf("%w: %s", domain.ErrNoReadySlice, msg)
+		}
 		return fmt.Errorf("%w: %s", domain.ErrNotFound, msg)
 	case http.StatusForbidden:
 		return fmt.Errorf("%w: %s", domain.ErrNotLeaseOwner, msg)
@@ -228,6 +317,8 @@ func mapConflictError(msg string) error {
 		return fmt.Errorf("%w: %s", domain.ErrAlreadyExists, msg)
 	case strings.Contains(msg, domain.ErrAlreadyClaimed.Error()):
 		return fmt.Errorf("%w: %s", domain.ErrAlreadyClaimed, msg)
+	case strings.Contains(msg, domain.ErrDepsNotMet.Error()):
+		return fmt.Errorf("%w: %s", domain.ErrDepsNotMet, msg)
 	case strings.Contains(msg, domain.ErrInvalidTransition.Error()):
 		return fmt.Errorf("%w: %s", domain.ErrInvalidTransition, msg)
 	default:

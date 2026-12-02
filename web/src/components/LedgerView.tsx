@@ -151,7 +151,10 @@ export function LedgerView({
                       )}
                     </td>
                     <td className="px-3 py-2.5 align-top text-[13px]">
-                      <div>{r.harness}</div>
+                      <div>
+                        {r.harness}
+                        {r.actor ? <span className="text-[var(--muted)]"> via {r.actor}</span> : null}
+                      </div>
                       {r.model && (
                         <div className="font-mono text-[12px] text-[var(--muted)]">{r.model}</div>
                       )}
@@ -200,7 +203,12 @@ export function LedgerView({
                       )}
                     </td>
                     <td className="max-w-[280px] px-3 py-2.5 align-top text-[13px] break-words text-[var(--muted)]">
-                      {r.notes || "—"}
+                      <div>{r.notes || "—"}</div>
+                      {(r.evidence?.length ?? 0) > 0 && (
+                        <div className="mt-1 font-mono text-[11px] text-[var(--accent)]">
+                          {plural(r.evidence!.length, "proof link", "proof links")}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );

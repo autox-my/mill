@@ -8,11 +8,11 @@
 
 1. **Truth:** Honest states everywhere—empty, filtered-empty, loading, stale, offline, capped, and error states always tell the exact truth.
 2. **Authority:** Git (`req`, `intentgate`, `./scripts/check.sh`) is the sole ratification authority; `mill` coordinates leases and hands off inspectable commands cleanly.
-3. **Restraint:** Pure-Go single static binary, zero frontend build toolchain, harness-agnostic and self-hostable defaults, quiet surfaces where only exceptions pop.
+3. **Restraint:** Pure-Go single static binary at runtime (React + TypeScript + Tailwind v4 + shadcn/ui + Motion + restrained Magic UI in `web/`, compiled into `internal/webui/dist/` via `//go:embed`), harness-agnostic and self-hostable defaults, quiet surfaces where only exceptions pop.
 
 ---
 
-## Visual Token Ladder (`internal/webui/static/app.css`)
+## Visual Token Ladder (`web/src/index.css`)
 
 All colors, typography, and radii live in `:root` custom properties. Never introduce ad-hoc hex colors or generic SaaS gradients.
 
@@ -58,7 +58,7 @@ Producer (`internal/domain/slice.go`) and consumer (`internal/webui/static/app.j
 
 1. **Never hardcode personal or single-vendor defaults** (`--owner claude@mac`, personal Tailscale domains, or hardcoded local DB paths in code/UI).
 2. **Never ship dishonest states** (`"All clear"` when filters hide slices, global KPIs silently ignoring an active repo filter, silent mid-session 401 kickouts, silent `/runs?limit=N` truncation, or live `Date.now()` lease expiry math inside static MCP snapshots).
-3. **Never add decorative dashboard bloat** (hero-metric cards on the operational Board, sparklines, one-sided accent bars on rounded boxes, ad-hoc hex colors, or JS bundlers inside `internal/webui`).
+3. **Never add decorative dashboard bloat** (hero-metric cards on the operational Board, sparklines, one-sided accent bars on rounded boxes, ad-hoc hex colors, or animation on 100+/day keyboard actions).
 4. **Never cross the Git governance boundary** (the Web UI must never mutate `claims/`, ratify `.intent/` locks, or bypass `internal/domain` transition rules).
 5. **Never hide terminal commands behind blind copy buttons** (show the exact command inline and ensure pasted snippets are valid in POSIX/bash/zsh—e.g. `--owner "$USER"`, never unquoted `<owner>`).
 
@@ -67,7 +67,7 @@ Producer (`internal/domain/slice.go`) and consumer (`internal/webui/static/app.j
 ## Post-Build Editor Checklist
 
 Before calling any change "done":
-- [ ] **Build & Tests:** `go test ./...`, `go vet ./...`, `gofmt -l .`, and `node --check internal/webui/static/app.js` pass; `./scripts/check.sh` ends `verdict: GREEN`.
+- [ ] **Build & Tests:** `npm --prefix web run build`, `go test ./...`, `go vet ./...`, and `gofmt -l .` pass; `./scripts/check.sh` ends `verdict: GREEN`.
 - [ ] **Cross-Layer Parity:** Every `SliceState`, `Verdict`, and `RiskLevel` in `internal/domain/slice.go` is handled explicitly in `app.js` and `app.css`.
 - [ ] **Honest States:** Empty, filtered-empty, loading, offline, 401 expiry, capped, and static MCP snapshot states all tell the truth.
 - [ ] **Portability:** Zero personal hostnames, IPs, container IDs, or hardcoded owner names leaked outside `deploy/proxmox/`.

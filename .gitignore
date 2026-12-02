@@ -6,3 +6,4 @@ build/
 /mill
 .DS_Store
 .impeccable/hook.cache.json
+web/node_modules/

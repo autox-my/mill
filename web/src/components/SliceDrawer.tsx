@@ -1,0 +1,343 @@
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import type { RunEvent, Slice } from "@/types/mill";
+import { apiFetch } from "@/lib/api";
+import { formatDuration, formatLease, formatRunTime, formatState, plural } from "@/lib/format";
+import { RiskBadge, VerdictBadge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+
+interface SliceDrawerProps {
+  slice: Slice | null;
+  allRuns: RunEvent[];
+  isSnapshot: boolean;
+  pollTick: number;
+  onClose: () => void;
+  onAnnounce: (msg: string) => void;
+}
+
+export function SliceDrawer({
+  slice,
+  allRuns,
+  isSnapshot,
+  pollTick,
+  onClose,
+  onAnnounce,
+}: SliceDrawerProps) {
+  const [runs, setRuns] = useState<RunEvent[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [staleErr, setStaleErr] = useState<string | null>(null);
+  const sliceId = slice?.id ?? null;
+
+  const loadRuns = async (id: string, isBackground: boolean) => {
+    if (isSnapshot) {
+      setRuns(allRuns.filter((r) => r.slice_id === id).slice(0, 50));
+      setLoadErr(null);
+      setStaleErr(null);
+      return;
+    }
+    if (!isBackground) {
+      setLoading(true);
+      setLoadErr(null);
+    }
+    try {
+      const data = await apiFetch<RunEvent[]>(`/runs?slice_id=${encodeURIComponent(id)}&limit=50`);
+      setRuns(data ?? []);
+      setLoadErr(null);
+      setStaleErr(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to load runs";
+      if (isBackground) {
+        setStaleErr(msg);
+      } else {
+        setLoadErr(msg);
+      }
+    } finally {
+      if (!isBackground) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!sliceId) return;
+    void loadRuns(sliceId, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sliceId, isSnapshot]);
+
+  useEffect(() => {
+    if (!sliceId || pollTick === 0 || isSnapshot) return;
+    void loadRuns(sliceId, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pollTick]);
+
+  const risk = slice?.risk || "low";
+  const isHighRisk = risk === "high";
+  const lease = slice ? formatLease(slice, isSnapshot) : null;
+  const hasBranch = Boolean(slice?.branch);
+  const isMerged = slice?.state === "merged";
+  const isReady = slice?.state === "ready_for_human";
+
+  const checkoutCmd = hasBranch
+    ? isReady
+      ? `git fetch && git checkout ${slice!.branch} && ./scripts/check.sh`
+      : `git fetch && git checkout ${slice!.branch}`
+    : "No branch recorded for this slice";
+  const claimCmd = slice ? `mill slice claim --id ${slice.id} --owner "$USER" --ttl 30m` : "";
+
+  return (
+    <Sheet open={Boolean(slice)} onOpenChange={(open) => !open && onClose()}>
+      <AnimatePresence>
+        {slice && (
+          <SheetContent>
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-4">
+              <div className="min-w-0">
+                <SheetTitle className="m-0 font-mono text-[18px] font-semibold text-[var(--ink)]">
+                  {slice.id}
+                </SheetTitle>
+                <SheetDescription className="mt-1 break-words text-[14px] text-[var(--muted)]">
+                  {slice.title}
+                </SheetDescription>
+              </div>
+              <SheetClose asChild>
+                <Button variant="ghost" size="sm" aria-label="Close details">
+                  Close
+                </Button>
+              </SheetClose>
+            </div>
+
+            <div className="grid gap-4 p-6">
+              {/* Ratification brief banner */}
+              <div
+                className={cn(
+                  "flex flex-wrap items-center justify-between gap-2 rounded-[6px] border px-3.5 py-3",
+                  isHighRisk
+                    ? "border-[var(--red)] bg-[var(--red-bg)]"
+                    : "border-[var(--border)] bg-[var(--surface-subtle)]"
+                )}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <VerdictBadge verdict={slice.last_verdict} />
+                  <RiskBadge risk={risk} />
+                  <span className="font-mono text-[13px]">{formatState(slice.state)}</span>
+                </div>
+                <span
+                  className={cn(
+                    "text-[13px]",
+                    isHighRisk ? "font-medium text-[var(--red)]" : "text-[var(--muted)]"
+                  )}
+                >
+                  {isHighRisk
+                    ? "High merge risk — review diff and run check.sh in Git before ratifying."
+                    : isReady
+                      ? "Ready for human ratification in Git."
+                      : lease?.text}
+                </span>
+              </div>
+
+              {/* Metadata */}
+              <dl className="m-0 grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 rounded-[6px] bg-[var(--surface-subtle)] p-3 text-[13px]">
+                <dt className="text-[var(--muted)]">Repository</dt>
+                <dd className="m-0 break-words font-mono">{slice.repo}</dd>
+                <dt className="text-[var(--muted)]">Branch</dt>
+                <dd className="m-0 break-words font-mono">{slice.branch || "—"}</dd>
+                <dt className="text-[var(--muted)]">Intent lock</dt>
+                <dd className="m-0 break-words font-mono">{slice.intent_lock || "—"}</dd>
+                <dt className="text-[var(--muted)]">Claims</dt>
+                <dd className="m-0 break-words font-mono">{(slice.claims ?? []).join(", ") || "—"}</dd>
+                <dt className="text-[var(--muted)]">Lease</dt>
+                <dd className="m-0 break-words font-mono">
+                  {lease?.text} (attempt {slice.attempt})
+                </dd>
+              </dl>
+
+              {/* Unified Git & CLI command bench */}
+              <div className="grid gap-2" aria-label="Git and CLI commands">
+                <CommandRow
+                  code={checkoutCmd}
+                  copyText={hasBranch ? checkoutCmd : ""}
+                  label={isReady ? "Copy review" : "Copy checkout"}
+                  primary={hasBranch}
+                  disabled={!hasBranch}
+                  disabledTitle="No branch recorded for this slice"
+                  onAnnounce={onAnnounce}
+                />
+                {!isReady && (
+                  <CommandRow
+                    code="./scripts/check.sh"
+                    copyText="./scripts/check.sh"
+                    label="Copy check.sh"
+                    onAnnounce={onAnnounce}
+                  />
+                )}
+                <CommandRow
+                  code={claimCmd}
+                  copyText={claimCmd}
+                  label="Copy claim"
+                  primary={!hasBranch && !isMerged}
+                  disabled={isMerged}
+                  disabledTitle="Slice is already merged"
+                  onAnnounce={onAnnounce}
+                />
+                {hasBranch && (
+                  <CommandRow
+                    code={slice.branch!}
+                    copyText={slice.branch!}
+                    label="Copy branch"
+                    onAnnounce={onAnnounce}
+                  />
+                )}
+              </div>
+
+              {/* Run timeline */}
+              <div className="space-y-2.5">
+                <div className="flex items-baseline justify-between">
+                  <h3 className="m-0 text-[15px] font-semibold text-[var(--ink)]">Run timeline</h3>
+                  {runs.length >= 50 && (
+                    <span className="text-[12px] text-[var(--muted)]">Showing latest 50 runs</span>
+                  )}
+                </div>
+
+                {staleErr && (
+                  <div
+                    role="alert"
+                    className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--red)] bg-[var(--red-bg)] px-3 py-2 text-[13px] text-[var(--red)]"
+                  >
+                    <span>Live refresh failed ({staleErr})</span>
+                    <Button variant="ghost" size="sm" onClick={() => void loadRuns(slice.id, true)}>
+                      Retry
+                    </Button>
+                  </div>
+                )}
+
+                {loading ? (
+                  <p className="text-[13px] text-[var(--muted)]">Loading runs…</p>
+                ) : loadErr ? (
+                  <div className="flex items-center gap-2.5">
+                    <p role="alert" className="m-0 text-[13px] text-[var(--red)]">
+                      Failed to load runs: {loadErr}
+                    </p>
+                    <Button variant="ghost" size="sm" onClick={() => void loadRuns(slice.id, false)}>
+                      Retry
+                    </Button>
+                  </div>
+                ) : runs.length === 0 ? (
+                  <p className="text-[13px] text-[var(--muted)]">No runs recorded for this slice.</p>
+                ) : (
+                  <div className="grid gap-2">
+                    {runs.map((r) => {
+                      const t = formatRunTime(r.created_at);
+                      return (
+                        <div
+                          key={r.id}
+                          className="grid gap-1 rounded-[6px] border border-[var(--border)] px-3 py-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono text-[13px]">
+                              #{r.id} · {r.harness} ({r.phase})
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span title={t.full} className="font-mono text-[12px] text-[var(--muted)]">
+                                {t.short}
+                              </span>
+                              <VerdictBadge verdict={r.verdict} />
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[var(--muted)]">
+                            <span className="font-mono">{formatDuration(r.duration_sec)}</span>
+                            {r.model && <span className="font-mono">{r.model}</span>}
+                            {r.amendments > 0 && (
+                              <span className="text-[var(--amber)]">
+                                {plural(r.amendments, "amendment", "amendments")}
+                              </span>
+                            )}
+                            {r.footprint_findings > 0 && (
+                              <span className="text-[var(--red)]">
+                                {plural(r.footprint_findings, "finding", "findings")}
+                              </span>
+                            )}
+                            {r.req_diff_direction && (
+                              <span className="font-mono">req diff: {r.req_diff_direction}</span>
+                            )}
+                          </div>
+                          {r.notes && <div className="break-words text-[13px]">{r.notes}</div>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </SheetContent>
+        )}
+      </AnimatePresence>
+    </Sheet>
+  );
+}
+
+function CommandRow({
+  code,
+  copyText,
+  label,
+  primary = false,
+  disabled = false,
+  disabledTitle,
+  onAnnounce,
+}: {
+  code: string;
+  copyText: string;
+  label: string;
+  primary?: boolean;
+  disabled?: boolean;
+  disabledTitle?: string;
+  onAnnounce: (msg: string) => void;
+}) {
+  const [btnLabel, setBtnLabel] = useState(label);
+  const codeRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    setBtnLabel(label);
+  }, [label]);
+
+  const handleCopy = async () => {
+    if (disabled || !copyText) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(copyText);
+      setBtnLabel("Copied");
+      onAnnounce(`${label}: Copied`);
+    } catch {
+      if (codeRef.current) {
+        const range = document.createRange();
+        range.selectNodeContents(codeRef.current);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      }
+      setBtnLabel("Select & copy");
+      onAnnounce(`${label}: Clipboard unavailable, command selected`);
+    }
+    setTimeout(() => setBtnLabel(label), 1400);
+  };
+
+  return (
+    <div className="flex items-center justify-between gap-2.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5">
+      <code
+        ref={codeRef}
+        className="min-w-0 overflow-x-auto font-mono text-[12px] whitespace-nowrap text-[var(--ink)]"
+      >
+        {code}
+      </code>
+      <Button
+        variant={primary ? "primary" : "ghost"}
+        size="sm"
+        disabled={disabled}
+        title={disabled ? disabledTitle : undefined}
+        onClick={handleCopy}
+        className="shrink-0"
+      >
+        {btnLabel}
+      </Button>
+    </div>
+  );
+}

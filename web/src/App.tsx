@@ -1,0 +1,544 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MotionConfig, motion } from "motion/react";
+import { Moon, RefreshCw, Sun } from "lucide-react";
+import type { ObserverReport, QuickFilter, RunEvent, Slice, StatsSummary, ViewTab } from "@/types/mill";
+import { ApiError, apiFetch, fetchAllDashboardData } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { HelpPopover } from "@/components/HelpPopover";
+import { BoardView } from "@/components/BoardView";
+import { LedgerView } from "@/components/LedgerView";
+import { HotspotsView } from "@/components/HotspotsView";
+import { SliceDrawer } from "@/components/SliceDrawer";
+import { cn } from "@/lib/utils";
+
+type AuthPhase = "booting" | "boot_error" | "login" | "ready";
+type ThemeMode = "light" | "dark";
+
+const TABS: { id: ViewTab; label: string }[] = [
+  { id: "board", label: "Board" },
+  { id: "ledger", label: "Ledger" },
+  { id: "hotspots", label: "Hotspots" },
+];
+
+function getInitialTheme(): ThemeMode {
+  const saved = localStorage.getItem("mill_theme");
+  if (saved === "light" || saved === "dark") {
+    document.documentElement.setAttribute("data-theme", saved);
+    return saved;
+  }
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function readInitialURL() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const v = params.get("view");
+    const view: ViewTab = v === "ledger" || v === "hotspots" ? v : "board";
+    const f = params.get("filter");
+    const quickFilter: QuickFilter =
+      f === "ready_for_human" || f === "high_risk" || f === "expired" ? f : "";
+    return {
+      view,
+      repo: params.get("repo") ?? "",
+      query: params.get("q") ?? "",
+      quickFilter,
+      sliceId: params.get("slice") ?? "",
+    };
+  } catch {
+    return { view: "board" as ViewTab, repo: "", query: "", quickFilter: "" as QuickFilter, sliceId: "" };
+  }
+}
+
+export function App() {
+  const isSnapshot = Boolean(window.__MILL_BOOTSTRAP__);
+  const initialURL = useMemo(readInitialURL, []);
+
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [phase, setPhase] = useState<AuthPhase>(isSnapshot ? "ready" : "booting");
+  const [bootErrMsg, setBootErrMsg] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [tokenInput, setTokenInput] = useState("");
+  const [submittingLogin, setSubmittingLogin] = useState(false);
+
+  const [view, setView] = useState<ViewTab>(initialURL.view);
+  const [repoFilter, setRepoFilter] = useState(initialURL.repo);
+  const [searchQuery, setSearchQuery] = useState(initialURL.query);
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>(initialURL.quickFilter);
+  const [openSecondary, setOpenSecondary] = useState<Record<string, boolean>>({});
+  const [activeSliceId, setActiveSliceId] = useState<string | null>(initialURL.sliceId || null);
+
+  const [stats, setStats] = useState<StatsSummary | null>(window.__MILL_BOOTSTRAP__?.stats ?? null);
+  const [slices, setSlices] = useState<Slice[]>(window.__MILL_BOOTSTRAP__?.slices ?? []);
+  const [runs, setRuns] = useState<RunEvent[]>(window.__MILL_BOOTSTRAP__?.runs ?? []);
+  const [report, setReport] = useState<ObserverReport | null>(window.__MILL_BOOTSTRAP__?.report ?? null);
+
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [syncErr, setSyncErr] = useState<string | null>(null);
+  const [pollTick, setPollTick] = useState(0);
+  const [srMsg, setSrMsg] = useState("");
+
+  const searchRef = useRef<HTMLInputElement>(null);
+  const syncingRef = useRef(false);
+
+  const announceSR = useCallback((msg: string) => {
+    setSrMsg("");
+    window.setTimeout(() => setSrMsg(msg), 10);
+  }, []);
+
+  const toggleTheme = () => {
+    const next: ThemeMode = theme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("mill_theme", next);
+    setTheme(next);
+  };
+
+  const refreshAll = useCallback(async () => {
+    if (isSnapshot || syncingRef.current) return;
+    syncingRef.current = true;
+    setSyncing(true);
+    try {
+      const res = await fetchAllDashboardData();
+      if (res.unauthorized) {
+        setActiveSliceId(null);
+        setLoginError("Session expired. Sign in again to continue.");
+        setPhase("login");
+        return;
+      }
+      if (res.stats !== undefined) setStats(res.stats);
+      if (res.slices !== undefined) setSlices(res.slices);
+      if (res.runs !== undefined) setRuns(res.runs);
+      if (res.report !== undefined) setReport(res.report);
+      if (res.anyFulfilled) {
+        setLastSyncedAt(new Date().toLocaleTimeString());
+        setPollTick((n) => n + 1);
+      }
+      if (res.failedLabels.length > 0) {
+        setSyncErr(`Sync issue (${res.failedLabels.join(", ")})`);
+      } else {
+        setSyncErr(null);
+      }
+    } finally {
+      syncingRef.current = false;
+      setSyncing(false);
+    }
+  }, [isSnapshot]);
+
+  const bootSession = useCallback(async () => {
+    if (isSnapshot) return;
+    setPhase("booting");
+    setBootErrMsg("");
+    try {
+      await apiFetch("/auth/session", { skipAuthRedirect: true });
+      setPhase("ready");
+      await refreshAll();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setLoginError("");
+        setPhase("login");
+      } else {
+        setBootErrMsg(err instanceof Error ? err.message : "Network error");
+        setPhase("boot_error");
+      }
+    }
+  }, [isSnapshot, refreshAll]);
+
+  useEffect(() => {
+    if (!isSnapshot) {
+      void bootSession();
+    }
+  }, [isSnapshot, bootSession]);
+
+  useEffect(() => {
+    if (isSnapshot || phase !== "ready") return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) void refreshAll();
+    }, 10000);
+    return () => window.clearInterval(id);
+  }, [isSnapshot, phase, refreshAll]);
+
+  // Sync URL query params for team deep-linking
+  useEffect(() => {
+    if (isSnapshot || phase !== "ready") return;
+    try {
+      const params = new URLSearchParams();
+      if (view !== "board") params.set("view", view);
+      if (repoFilter) params.set("repo", repoFilter);
+      if (searchQuery.trim()) params.set("q", searchQuery.trim());
+      if (quickFilter) params.set("filter", quickFilter);
+      if (activeSliceId) params.set("slice", activeSliceId);
+      const qs = params.toString();
+      const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+      history.replaceState(null, "", nextUrl);
+    } catch {
+      // ignore in sandboxed origins
+    }
+  }, [isSnapshot, phase, view, repoFilter, searchQuery, quickFilter, activeSliceId]);
+
+  // Keyboard shortcuts (zero animation on 100+/day keyboard actions per emil-design-eng)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (phase !== "ready" || activeSliceId) return;
+      const tag = document.activeElement?.tagName ?? "";
+      const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if (inField) return;
+      if (e.key === "/" && view !== "hotspots") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (e.key === "1") {
+        setView("board");
+      } else if (e.key === "2") {
+        setView("ledger");
+      } else if (e.key === "3") {
+        setView("hotspots");
+      } else if (e.key === "r" && !e.metaKey && !e.ctrlKey && !isSnapshot) {
+        void refreshAll();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [phase, activeSliceId, view, isSnapshot, refreshAll]);
+
+  const repos = useMemo(
+    () => [...new Set(slices.map((s) => s.repo).filter(Boolean))].sort(),
+    [slices]
+  );
+
+  const activeSlice = useMemo(
+    () => (activeSliceId ? slices.find((s) => s.id === activeSliceId) ?? null : null),
+    [slices, activeSliceId]
+  );
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError("");
+    setSubmittingLogin(true);
+    try {
+      await apiFetch("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ token: tokenInput.trim() }),
+        skipAuthRedirect: true,
+      });
+      setTokenInput("");
+      setPhase("ready");
+      await refreshAll();
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : "Sign in failed");
+    } finally {
+      setSubmittingLogin(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/auth/logout", { method: "POST", credentials: "same-origin" });
+    } catch {
+      // ignore network error on logout
+    }
+    setActiveSliceId(null);
+    setLoginError("");
+    setPhase("login");
+  };
+
+  const hasClearableFilters = Boolean(
+    repoFilter || searchQuery.trim() || (view === "board" && quickFilter)
+  );
+
+  const clearFilters = () => {
+    setRepoFilter("");
+    setSearchQuery("");
+    if (view === "board") setQuickFilter("");
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    let nextIdx = -1;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % TABS.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + TABS.length) % TABS.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = TABS.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      setView(TABS[nextIdx].id);
+      document.getElementById(`tab-${TABS[nextIdx].id}`)?.focus();
+    }
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <span id="sr-announcer" className="sr-only" aria-live="polite">
+        {srMsg}
+      </span>
+
+      {phase === "booting" && (
+        <div role="status" className="grid min-h-dvh place-items-center text-[var(--muted)]">
+          Loading mill…
+        </div>
+      )}
+
+      {phase === "boot_error" && (
+        <main className="grid min-h-dvh place-items-center p-6">
+          <section className="w-full max-w-[380px] rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-7">
+            <h1 className="m-0 mb-2 text-[20px] font-bold tracking-[-0.03em]">mill</h1>
+            <p className="m-0 mb-4 text-[var(--muted)]">
+              Cannot reach the mill server. Check that <code className="font-mono">mill serve</code> is running and try again.
+            </p>
+            {bootErrMsg && (
+              <p role="alert" className="m-0 mb-4 text-[13px] text-[var(--red)]">
+                {bootErrMsg}
+              </p>
+            )}
+            <Button variant="primary" onClick={() => void bootSession()}>
+              Retry connection
+            </Button>
+          </section>
+        </main>
+      )}
+
+      {phase === "login" && (
+        <main className="grid min-h-dvh place-items-center p-6">
+          <section
+            aria-labelledby="login-title"
+            className="w-full max-w-[380px] rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-7"
+          >
+            <h1 id="login-title" className="m-0 mb-2 text-[20px] font-bold tracking-[-0.03em]">
+              mill
+            </h1>
+            <p className="m-0 mb-5 text-[var(--muted)]">
+              Enter your API token to open the read-only slice board and run ledger.
+            </p>
+            <form onSubmit={handleLoginSubmit} className="grid gap-3">
+              <label htmlFor="token-input" className="font-medium">
+                API token
+              </label>
+              <input
+                id="token-input"
+                type="password"
+                autoComplete="current-password"
+                required
+                placeholder="MILL_API_TOKEN"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                className="rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-[var(--ink)]"
+              />
+              {loginError && (
+                <p role="alert" className="m-0 text-[13px] text-[var(--red)]">
+                  {loginError}
+                </p>
+              )}
+              <Button type="submit" variant="primary" disabled={submittingLogin}>
+                {submittingLogin ? "Signing in…" : "Sign in"}
+              </Button>
+            </form>
+          </section>
+        </main>
+      )}
+
+      {phase === "ready" && (
+        <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-10 sm:px-6">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="m-0 text-[20px] font-bold tracking-[-0.03em] text-[var(--ink)]">mill</h1>
+              <div
+                role="tablist"
+                aria-label="Primary views"
+                className="inline-flex rounded-[var(--radius)] bg-[var(--surface-subtle)] p-[3px]"
+              >
+                {TABS.map((tab, idx) => {
+                  const active = view === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      id={`tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-controls={`${tab.id}-panel`}
+                      tabIndex={active ? 0 : -1}
+                      onClick={() => setView(tab.id)}
+                      onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                      className={cn(
+                        "relative cursor-pointer rounded-[6px] px-3 py-1 text-[14px] font-medium transition-colors",
+                        active ? "text-[var(--ink)]" : "text-[var(--muted)] hover:text-[var(--ink)]"
+                      )}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="active-tab"
+                          transition={{ type: "spring", stiffness: 500, damping: 38 }}
+                          className="absolute inset-0 rounded-[6px] bg-[var(--surface)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                        />
+                      )}
+                      <span className="relative z-10">{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isSnapshot ? (
+                <span className="rounded-[4px] bg-[var(--surface-subtle)] px-2 py-0.5 text-[13px] text-[var(--muted)]">
+                  Static snapshot
+                </span>
+              ) : syncErr ? (
+                <>
+                  <span
+                    role="alert"
+                    className="rounded-[4px] bg-[var(--red-bg)] px-2 py-0.5 text-[13px] font-medium text-[var(--red)]"
+                  >
+                    {syncErr}
+                    {lastSyncedAt ? ` · last synced ${lastSyncedAt}` : ""}
+                  </span>
+                  <Button variant="danger" size="sm" onClick={() => void refreshAll()}>
+                    Retry
+                  </Button>
+                </>
+              ) : (
+                <span className="text-[13px] text-[var(--muted)]">
+                  {syncing ? "Syncing…" : lastSyncedAt ? `Synced ${lastSyncedAt}` : "Synced"}
+                </span>
+              )}
+
+              {!isSnapshot && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={syncing}
+                  title="Refresh now (r)"
+                  onClick={() => void refreshAll()}
+                >
+                  <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} />
+                  <span>Refresh</span>
+                </Button>
+              )}
+
+              <span className="hidden h-4 w-[1px] bg-[var(--border)] sm:inline-block" aria-hidden="true" />
+
+              <HelpPopover />
+
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Toggle color theme"
+                onClick={toggleTheme}
+              >
+                {theme === "dark" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+                <span>{theme === "dark" ? "Dark" : "Light"}</span>
+              </Button>
+
+              {!isSnapshot && (
+                <Button variant="ghost" size="sm" onClick={() => void handleLogout()}>
+                  Sign out
+                </Button>
+              )}
+            </div>
+          </header>
+
+          <main className="mt-4">
+            {/* View-scoped filter bar (hidden on Global Hotspots) */}
+            {view !== "hotspots" && (
+              <div
+                id="filter-bar"
+                role="search"
+                aria-label="Filter slices and runs"
+                className="mb-3.5 flex flex-wrap items-center gap-2.5"
+              >
+                <label className="sr-only" htmlFor="repo-filter">
+                  Filter by repository
+                </label>
+                <select
+                  id="repo-filter"
+                  value={repoFilter}
+                  onChange={(e) => setRepoFilter(e.target.value)}
+                  className="h-9 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[14px] text-[var(--ink)]"
+                >
+                  <option value="">All repositories</option>
+                  {repos.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+                <label className="sr-only" htmlFor="search-input">
+                  Search slices or runs
+                </label>
+                <input
+                  ref={searchRef}
+                  id="search-input"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && searchQuery) {
+                      e.preventDefault();
+                      setSearchQuery("");
+                    }
+                  }}
+                  placeholder="Filter by ID, repo, verdict, expired… ( / )"
+                  className="h-9 min-w-[240px] max-w-[420px] flex-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[14px] text-[var(--ink)]"
+                />
+                {hasClearableFilters && (
+                  <Button variant="ghost" size="sm" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {view === "board" && (
+              <section id="board-panel" role="tabpanel" aria-labelledby="tab-board">
+                <BoardView
+                  slices={slices}
+                  repoFilter={repoFilter}
+                  searchQuery={searchQuery}
+                  quickFilter={quickFilter}
+                  isSnapshot={isSnapshot}
+                  openSecondary={openSecondary}
+                  onToggleSecondary={(key, open) =>
+                    setOpenSecondary((prev) => ({ ...prev, [key]: open }))
+                  }
+                  onQuickFilterChange={setQuickFilter}
+                  onOpenSlice={(sl) => setActiveSliceId(sl.id)}
+                />
+              </section>
+            )}
+
+            {view === "ledger" && (
+              <section id="ledger-panel" role="tabpanel" aria-labelledby="tab-ledger">
+                <LedgerView
+                  runs={runs}
+                  slices={slices}
+                  repoFilter={repoFilter}
+                  searchQuery={searchQuery}
+                  isSnapshot={isSnapshot}
+                  onOpenSlice={(sl) => setActiveSliceId(sl.id)}
+                />
+              </section>
+            )}
+
+            {view === "hotspots" && (
+              <section id="hotspots-panel" role="tabpanel" aria-labelledby="tab-hotspots">
+                <HotspotsView
+                  stats={stats}
+                  report={report}
+                  slices={slices}
+                  onOpenSlice={(sl) => setActiveSliceId(sl.id)}
+                  onAnnounce={announceSR}
+                />
+              </section>
+            )}
+          </main>
+
+          <SliceDrawer
+            slice={activeSlice}
+            allRuns={runs}
+            isSnapshot={isSnapshot}
+            pollTick={pollTick}
+            onClose={() => setActiveSliceId(null)}
+            onAnnounce={announceSR}
+          />
+        </div>
+      )}
+    </MotionConfig>
+  );
+}

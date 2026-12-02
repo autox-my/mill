@@ -1,4 +1,5 @@
-// Package webui serves the embedded, zero-build-step read-only dashboard for mill.
+// Package webui serves the embedded read-only dashboard for mill.
+// Frontend source lives in web/ and compiles into internal/webui/dist/ via `npm --prefix web run build`.
 package webui
 
 import (
@@ -10,23 +11,23 @@ import (
 	"strings"
 )
 
-//go:embed static/*
-var staticFS embed.FS
+//go:embed dist/*
+var distFS embed.FS
 
 // BoardAppHTML returns a single self-contained HTML document for the MCP App board UI.
 // When bootstrap is non-nil, it is JSON-encoded into window.__MILL_BOOTSTRAP__.
 func BoardAppHTML(bootstrap any) (string, error) {
-	indexBytes, err := staticFS.ReadFile("static/index.html")
+	indexBytes, err := distFS.ReadFile("dist/index.html")
 	if err != nil {
 		return "", fmt.Errorf("read index.html: %w", err)
 	}
-	cssBytes, err := staticFS.ReadFile("static/app.css")
+	cssBytes, err := distFS.ReadFile("dist/assets/app.css")
 	if err != nil {
-		return "", fmt.Errorf("read app.css: %w", err)
+		return "", fmt.Errorf("read assets/app.css: %w", err)
 	}
-	jsBytes, err := staticFS.ReadFile("static/app.js")
+	jsBytes, err := distFS.ReadFile("dist/assets/app.js")
 	if err != nil {
-		return "", fmt.Errorf("read app.js: %w", err)
+		return "", fmt.Errorf("read assets/app.js: %w", err)
 	}
 
 	bootstrapTag := ""
@@ -40,21 +41,21 @@ func BoardAppHTML(bootstrap any) (string, error) {
 			"\u2028", `\u2028`,
 			"\u2029", `\u2029`,
 		)
-		bootstrapTag = "<script>window.__MILL_BOOTSTRAP__ = " + replacer.Replace(string(encoded)) + ";</script>\n  "
+		bootstrapTag = "<script>window.__MILL_BOOTSTRAP__ = " + replacer.Replace(string(encoded)) + ";</script>\n    "
 	}
 
 	html := string(indexBytes)
-	html = strings.Replace(html, `<link rel="stylesheet" href="/static/app.css">`, "<style>\n"+string(cssBytes)+"\n</style>", 1)
-	html = strings.Replace(html, `<script type="module" src="/static/app.js"></script>`, bootstrapTag+"<script type=\"module\">\n"+string(jsBytes)+"\n</script>", 1)
+	html = strings.Replace(html, `<link rel="stylesheet" crossorigin href="/assets/app.css">`, "<style>\n"+string(cssBytes)+"\n</style>", 1)
+	html = strings.Replace(html, `<script type="module" crossorigin src="/assets/app.js"></script>`, bootstrapTag+"<script type=\"module\">\n"+string(jsBytes)+"\n</script>", 1)
 	return html, nil
 }
 
-// Handler returns an HTTP handler serving "/" and "/static/*".
+// Handler returns an HTTP handler serving "/" and "/assets/*".
 // All slice and ledger data is loaded client-side via authenticated API endpoints.
 func Handler() http.Handler {
-	sub, err := fs.Sub(staticFS, "static")
+	sub, err := fs.Sub(distFS, "dist")
 	if err != nil {
-		panic("embedded webui static missing: " + err.Error())
+		panic("embedded webui dist missing: " + err.Error())
 	}
 	fileServer := http.FileServer(http.FS(sub))
 
@@ -70,15 +71,15 @@ func Handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		_, _ = w.Write(data)
 	})
-	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
-		trimmed := strings.TrimPrefix(r.URL.Path, "/static/")
+	mux.HandleFunc("GET /assets/", func(w http.ResponseWriter, r *http.Request) {
+		trimmed := strings.TrimPrefix(r.URL.Path, "/assets/")
 		if trimmed == "" || strings.Contains(trimmed, "..") {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		http.StripPrefix("/static/", fileServer).ServeHTTP(w, r)
+		fileServer.ServeHTTP(w, r)
 	})
 	return mux
 }

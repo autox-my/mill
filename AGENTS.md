@@ -44,5 +44,5 @@ Write the plan to a file, then ask the human to run `intentgate lock --from-plan
 
 ### Post-Build Editor Gate (Refuse to Confuse "Done" with "Good")
 Before finishing any task:
-- **Build & Tests:** Run `go test ./...`, `go vet ./...`, `gofmt -l .`, `node --check internal/webui/static/app.js`, and `./scripts/check.sh` (`verdict: GREEN`).
-- **Craft Check:** Verify cross-layer enum parity (`internal/domain/slice.go` ↔ `app.js`), honest empty/filtered/offline/401/capped states, zero leaked personalia, `:focus-visible` + poll focus preservation, and zero horizontal overflow at 1024px.
+- **Build & Tests:** Run `npm --prefix web run build` (when editing `web/`), `go test ./...`, `go vet ./...`, `gofmt -l .`, and `./scripts/check.sh` (`verdict: GREEN`).
+- **Craft Check:** Verify cross-layer enum parity (`internal/domain/slice.go` ↔ `web/src/types/mill.ts`), honest empty/filtered/offline/401/capped states, zero leaked personalia, `:focus-visible` + poll focus preservation, and zero horizontal overflow at 1024px.

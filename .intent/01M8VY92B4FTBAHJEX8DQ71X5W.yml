@@ -1,0 +1,38 @@
+schema: intentgate.lock/1
+id: 01M8VY92B4FTBAHJEX8DQ71X5W
+revision: 1
+base_ref: main
+root_intent:
+  sha256: c11b789a1ae3ceecceae323dec278527d0ed6e278beca057b1b7083bfcd28c86
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: SliceDrawer focuses slice title on open instead of X close button and tidies status strip spacing
+    footprint:
+      - web/src/components/SliceDrawer.tsx
+      - internal/webui/dist/**
+  - id: C2
+    text: LedgerView proof links open the slice card and all Ledger/Hotspots slice-ID buttons meet >=24px height
+    footprint:
+      - web/src/components/LedgerView.tsx
+      - web/src/components/HotspotsView.tsx
+      - internal/webui/dist/**
+  - id: C3
+    text: web/index.html ships an inline 3-bar SVG favicon with zero /favicon.ico 404 console errors and App.tsx fixes skip-link focus class
+    footprint:
+      - web/index.html
+      - web/src/App.tsx
+      - internal/webui/dist/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T17:54:13Z"
+  method: cli-confirm
+  review_duration_ms: 81518
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:23656e36b9d5f21313de325f8adde826178d493c9c6f781171855cd2f78c62b2

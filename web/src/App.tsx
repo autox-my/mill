@@ -424,7 +424,7 @@ export function App() {
         <div className="min-h-dvh bg-[var(--bg)]">
           <a
             href="#main-content"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-[4px] focus:border focus:border-[var(--border-strong)] focus:bg-[var(--surface)] focus:px-3 py-1.5 text-[13px] font-medium text-[var(--ink)]"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-[4px] focus:border focus:border-[var(--border-strong)] focus:bg-[var(--surface)] focus:px-3 focus:py-1.5 text-[13px] font-medium text-[var(--ink)]"
           >
             Skip to main content
           </a>

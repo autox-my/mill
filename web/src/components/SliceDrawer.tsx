@@ -34,6 +34,7 @@ export function SliceDrawer({
   const [loading, setLoading] = useState(false);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [staleErr, setStaleErr] = useState<string | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const sliceId = slice?.id ?? null;
 
   const loadRuns = async (id: string, isBackground: boolean) => {
@@ -104,10 +105,19 @@ export function SliceDrawer({
   return (
     <Sheet open={Boolean(slice)} onOpenChange={(open) => !open && onClose()}>
       {slice && (
-        <SheetContent>
+        <SheetContent
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            titleRef.current?.focus();
+          }}
+        >
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-4">
               <div className="min-w-0">
-                <SheetTitle className="m-0 font-mono text-[18px] font-semibold text-[var(--ink)]">
+                <SheetTitle
+                  ref={titleRef}
+                  tabIndex={-1}
+                  className="m-0 font-mono text-[18px] font-semibold text-[var(--ink)] focus:outline-none"
+                >
                   {slice.id}
                 </SheetTitle>
                 <SheetDescription className="mt-1 break-words text-[14px] text-[var(--muted)]">
@@ -129,7 +139,7 @@ export function SliceDrawer({
                   {slice.last_verdict && slice.last_verdict !== "pending" ? (
                     <VerdictBadge verdict={slice.last_verdict} />
                   ) : (
-                    <span className="font-mono text-[12px] text-[var(--muted)]">No runs yet</span>
+                    <span className="font-mono text-[12px] text-[var(--muted)]">No runs yet ·</span>
                   )}
                   {(risk === "medium" || risk === "high") && <RiskBadge risk={risk} />}
                   <span className="font-mono text-[12px] text-[var(--muted)]">{formatState(slice.state)}</span>
@@ -264,7 +274,7 @@ export function SliceDrawer({
                         : ""
                   )}
                 >
-                  {lease?.text} (attempt {slice.attempt})
+                  {lease?.text}
                 </dd>
               </dl>
 

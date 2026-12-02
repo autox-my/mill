@@ -137,7 +137,7 @@ export function LedgerView({
                         <button
                           type="button"
                           onClick={() => onOpenSlice(sl)}
-                          className="-mx-1.5 -my-0.5 cursor-pointer rounded-[4px] bg-transparent px-1.5 py-0.5 font-mono text-[13px] text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
+                          className="-mx-1.5 -my-0.5 inline-flex min-h-6 cursor-pointer items-center rounded-[4px] bg-transparent px-1.5 py-0.5 font-mono text-[13px] text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
                         >
                           {r.slice_id}
                         </button>
@@ -205,9 +205,19 @@ export function LedgerView({
                     <td className="max-w-[280px] px-3 py-2.5 align-top text-[13px] break-words text-[var(--muted)]">
                       <div>{r.notes || "—"}</div>
                       {(r.evidence?.length ?? 0) > 0 && (
-                        <div className="mt-1 font-mono text-[11px] text-[var(--accent)]">
-                          {plural(r.evidence!.length, "proof link", "proof links")}
-                        </div>
+                        sl ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenSlice(sl)}
+                            className="mt-1 -mx-1 inline-flex min-h-6 cursor-pointer items-center rounded-[4px] bg-transparent px-1 font-mono text-[11px] text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
+                          >
+                            {plural(r.evidence!.length, "proof link", "proof links")}
+                          </button>
+                        ) : (
+                          <div className="mt-1 font-mono text-[11px] text-[var(--muted)]">
+                            {plural(r.evidence!.length, "proof link", "proof links")}
+                          </div>
+                        )
                       )}
                     </td>
                   </tr>

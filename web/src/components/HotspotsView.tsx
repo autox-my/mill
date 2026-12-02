@@ -146,7 +146,7 @@ export function HotspotsView({
                                 key={sid}
                                 type="button"
                                 onClick={() => onOpenSlice(sl)}
-                                className="-mx-1 -my-0.5 cursor-pointer rounded-[4px] bg-transparent px-1 py-0.5 font-mono text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
+                                className="-mx-1 -my-0.5 inline-flex min-h-6 cursor-pointer items-center rounded-[4px] bg-transparent px-1 py-0.5 font-mono text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
                               >
                                 {sid}
                               </button>
@@ -246,7 +246,7 @@ export function HotspotsView({
                             <button
                               type="button"
                               onClick={() => onOpenSlice(sl)}
-                              className="-mx-1.5 -my-0.5 cursor-pointer rounded-[4px] bg-transparent px-1.5 py-0.5 font-mono text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
+                              className="-mx-1.5 -my-0.5 inline-flex min-h-6 cursor-pointer items-center rounded-[4px] bg-transparent px-1.5 py-0.5 font-mono text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
                             >
                               {h.slice_id}
                             </button>

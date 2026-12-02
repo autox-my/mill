@@ -152,13 +152,13 @@ func (s *server) authenticate(r *http.Request) (user, method string) {
 			return "", "bearer"
 		}
 	}
+	if login, ok := s.tailscaleUser(r); ok {
+		return login, "tailscale"
+	}
 	if cookie, err := r.Cookie(sessionCookieName); err == nil && cookie.Value != "" {
 		if subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(s.sessionDigest)) == 1 {
 			return "", "cookie"
 		}
-	}
-	if login, ok := s.tailscaleUser(r); ok {
-		return login, "tailscale"
 	}
 	return "", ""
 }

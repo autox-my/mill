@@ -66,6 +66,21 @@ func TestTailscaleAuth_LoopbackGuardAndAllowlist(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("loopback ipv6 allowed /slices got %d, want 200", rec.Code)
 	}
+
+	// 4. Loopback Tailscale identity takes precedence over an existing session cookie.
+	loginRec := doReq(t, h, http.MethodPost, "/auth/login", "", map[string]string{"token": testToken})
+	if loginRec.Code != http.StatusOK || len(loginRec.Result().Cookies()) == 0 {
+		t.Fatalf("login failed: %d", loginRec.Code)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/auth/session", nil)
+	req.RemoteAddr = "127.0.0.1:54321"
+	req.Header.Set("Tailscale-User-Login", "alice@example.com")
+	req.AddCookie(loginRec.Result().Cookies()[0])
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"tailscale"`) {
+		t.Fatalf("expected tailscale precedence over cookie, got %d %s", rec.Code, rec.Body.String())
+	}
 }
 
 func TestHTTP_NeedsBlockClaimNextAndSSE(t *testing.T) {

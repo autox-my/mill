@@ -15,9 +15,9 @@ interface LaneDef {
 }
 
 const PRIMARY_LANES: LaneDef[] = [
-  { key: "human", title: "Ready for human", states: ["ready_for_human"], highlight: true },
   { key: "progress", title: "In progress", states: ["claimed", "red"] },
   { key: "verify", title: "Verify & review", states: ["green", "in_review"] },
+  { key: "human", title: "Ready for human", states: ["ready_for_human"], highlight: true },
 ];
 
 const SECONDARY_LANES: LaneDef[] = [
@@ -192,10 +192,10 @@ export function BoardView({
         </div>
       )}
 
-      {/* Primary 3-column asymmetric board */}
+      {/* Primary 3-column left-to-right Kanban flow */}
       <div
         id="board-grid"
-        className="grid grid-cols-1 gap-3.5 md:grid-cols-[minmax(280px,1.25fr)_repeat(2,minmax(220px,1fr))]"
+        className="grid grid-cols-1 gap-3.5 md:grid-cols-[repeat(2,minmax(220px,1fr))_minmax(280px,1.25fr)]"
       >
         {PRIMARY_LANES.map((laneDef) => {
           const allInLane = slices.filter((sl) => laneDef.states.includes(sl.state));

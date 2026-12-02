@@ -86,6 +86,7 @@ export function App() {
   const [hasLoadedSlices, setHasLoadedSlices] = useState(isSnapshot);
 
   const [syncing, setSyncing] = useState(false);
+  const [sseState, setSseState] = useState<"connecting" | "live" | "reconnecting">("connecting");
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncErr, setSyncErr] = useState<string | null>(null);
   const [pollTick, setPollTick] = useState(0);
@@ -184,7 +185,10 @@ export function App() {
 
     let es: EventSource | null = null;
     if (typeof EventSource !== "undefined") {
+      setSseState("connecting");
       es = new EventSource("/events");
+      es.onopen = () => setSseState("live");
+      es.onerror = () => setSseState("reconnecting");
       const eventTypes = [
         "slice.created",
         "slice.claimed",
@@ -467,23 +471,45 @@ export function App() {
                     Retry
                   </Button>
                 </>
-              ) : (
-                <span className="text-[13px] text-[var(--muted)]">
-                  {syncing ? "Syncing…" : lastSyncedAt ? `Synced ${lastSyncedAt}` : "Synced"}
-                </span>
-              )}
-
-              {!isSnapshot && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={syncing}
-                  title="Refresh now (r)"
-                  onClick={() => void refreshAll(true)}
+              ) : sseState === "live" ? (
+                <span
+                  title={lastSyncedAt ? `Live SSE stream · synced ${lastSyncedAt} · press r to resync` : "Live SSE stream · press r to resync"}
+                  className="inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--green-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--green)]"
                 >
-                  <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} />
-                  <span>Refresh</span>
-                </Button>
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--green)]" aria-hidden="true" />
+                  <span>{syncing ? "Updating…" : "Live"}</span>
+                </span>
+              ) : (
+                <>
+                  <span
+                    title={lastSyncedAt ? `Last synced ${lastSyncedAt}` : undefined}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-[12px] font-medium",
+                      sseState === "reconnecting"
+                        ? "bg-[var(--amber-bg)] text-[var(--amber)]"
+                        : "bg-[var(--surface-subtle)] text-[var(--muted)]"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        sseState === "reconnecting" ? "bg-[var(--amber)]" : "bg-[var(--muted)]"
+                      )}
+                      aria-hidden="true"
+                    />
+                    <span>{sseState === "reconnecting" ? "Reconnecting…" : "Connecting…"}</span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={syncing}
+                    title="Refresh now (r)"
+                    onClick={() => void refreshAll(true)}
+                  >
+                    <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} />
+                    <span>Refresh</span>
+                  </Button>
+                </>
               )}
 
               <span className="hidden h-4 w-[1px] bg-[var(--border)] sm:inline-block" aria-hidden="true" />

@@ -411,166 +411,146 @@ export function App() {
       )}
 
       {phase === "ready" && (
-        <div className="mx-auto max-w-[1440px] px-4 pt-3 pb-10 sm:px-6">
+        <div className="min-h-dvh bg-[var(--bg)]">
           <a
             href="#main-content"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-[6px] focus:border focus:border-[var(--border)] focus:bg-[var(--surface)] focus:px-3 focus:py-1.5 focus:text-[13px] focus:font-medium focus:text-[var(--ink)] focus:shadow-md"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-[4px] focus:border focus:border-[var(--border-strong)] focus:bg-[var(--surface)] focus:px-3 py-1.5 text-[13px] font-medium text-[var(--ink)]"
           >
             Skip to main content
           </a>
-          <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] pb-2.5">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="m-0 text-[20px] font-bold tracking-[-0.03em] text-[var(--ink)]">mill</h1>
-              <div
-                role="tablist"
-                aria-label="Primary views"
-                className="inline-flex rounded-[var(--radius)] bg-[var(--surface-subtle)] p-[3px]"
-              >
-                {TABS.map((tab, idx) => {
-                  const active = view === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      id={`tab-${tab.id}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      aria-controls={`${tab.id}-panel`}
-                      tabIndex={active ? 0 : -1}
-                      onClick={() => setView(tab.id)}
-                      onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                      className={cn(
-                        "cursor-pointer rounded-[6px] px-3 py-1 text-[14px] font-medium transition-colors",
-                        active
-                          ? "bg-[var(--surface)] text-[var(--ink)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                          : "text-[var(--muted)] hover:text-[var(--ink)]"
-                      )}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
+
+          {/* Full-bleed 52px hairline top bar */}
+          <header className="border-b border-[var(--border)] bg-[var(--bg)]">
+            <div className="mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
+              <div className="flex h-full items-center gap-6">
+                <h1 className="m-0 flex items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2.5 w-2.5 rounded-[2px] bg-[var(--accent)]"
+                  />
+                  <span>mill</span>
+                </h1>
+
+                <nav
+                  role="tablist"
+                  aria-label="Primary views"
+                  className="flex h-full items-stretch gap-1"
+                >
+                  {TABS.map((tab, idx) => {
+                    const active = view === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        id={`tab-${tab.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        aria-controls={`${tab.id}-panel`}
+                        tabIndex={active ? 0 : -1}
+                        onClick={() => setView(tab.id)}
+                        onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                        className={cn(
+                          "relative flex cursor-pointer items-center px-2.5 text-[13px] font-medium transition-colors",
+                          active
+                            ? "text-[var(--ink)] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]"
+                            : "text-[var(--muted)] hover:text-[var(--ink)]"
+                        )}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </nav>
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {isSnapshot ? (
-                <span className="rounded-[4px] bg-[var(--surface-subtle)] px-2 py-0.5 text-[13px] text-[var(--muted)]">
-                  Static snapshot
-                </span>
-              ) : syncErr ? (
-                <>
-                  <span
-                    role="alert"
-                    className="rounded-[4px] bg-[var(--red-bg)] px-2 py-0.5 text-[13px] font-medium text-[var(--red)]"
-                  >
-                    {syncErr}
-                    {lastSyncedAt ? ` · last synced ${lastSyncedAt}` : ""}
-                  </span>
-                  <Button variant="danger" size="sm" onClick={() => void refreshAll(true)}>
-                    Retry
-                  </Button>
-                </>
-              ) : sseState === "live" ? (
-                <span
-                  title={lastSyncedAt ? `Live SSE stream · synced ${lastSyncedAt} · press r to resync` : "Live SSE stream · press r to resync"}
-                  className="inline-flex items-center gap-1.5 rounded-[4px] bg-[var(--green-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--green)]"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--green)]" aria-hidden="true" />
-                  <span>{syncing ? "Updating…" : "Live"}</span>
-                </span>
-              ) : (
-                <>
-                  <span
-                    title={lastSyncedAt ? `Last synced ${lastSyncedAt}` : undefined}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-[12px] font-medium",
-                      sseState === "reconnecting"
-                        ? "bg-[var(--amber-bg)] text-[var(--amber)]"
-                        : "bg-[var(--surface-subtle)] text-[var(--muted)]"
-                    )}
-                  >
+              <div className="flex items-center gap-2">
+                {isSnapshot ? (
+                  <span className="font-mono text-[12px] text-[var(--muted)]">Static snapshot</span>
+                ) : syncErr ? (
+                  <>
                     <span
-                      className={cn(
-                        "h-1.5 w-1.5 rounded-full",
-                        sseState === "reconnecting" ? "bg-[var(--amber)]" : "bg-[var(--muted)]"
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span>{sseState === "reconnecting" ? "Reconnecting…" : "Connecting…"}</span>
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={syncing}
-                    title="Refresh now (r)"
-                    onClick={() => void refreshAll(true)}
+                      role="alert"
+                      className="rounded-[4px] bg-[var(--red-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--red)]"
+                    >
+                      {syncErr}
+                    </span>
+                    <Button variant="danger" size="sm" onClick={() => void refreshAll(true)}>
+                      Retry
+                    </Button>
+                  </>
+                ) : sseState === "live" ? (
+                  <span
+                    title={lastSyncedAt ? `Live SSE stream · synced ${lastSyncedAt} · press r to resync` : "Live SSE stream · press r to resync"}
+                    className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[var(--muted)]"
                   >
-                    <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} />
-                    <span>Refresh</span>
-                  </Button>
-                </>
-              )}
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                    <span>{syncing ? "updating" : "live"}</span>
+                  </span>
+                ) : (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[var(--amber)]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--amber)]" aria-hidden="true" />
+                      <span>{sseState === "reconnecting" ? "reconnecting" : "connecting"}</span>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={syncing}
+                      title="Refresh now (r)"
+                      onClick={() => void refreshAll(true)}
+                    >
+                      <RefreshCw className={cn("h-3 w-3", syncing && "animate-spin")} />
+                      <span>Retry</span>
+                    </Button>
+                  </>
+                )}
 
-              <span className="hidden h-4 w-[1px] bg-[var(--border)] sm:inline-block" aria-hidden="true" />
+                <span className="hidden h-3.5 w-[1px] bg-[var(--border)] sm:inline-block" aria-hidden="true" />
 
-              <HelpPopover open={helpOpen} onOpenChange={setHelpOpen} />
+                <HelpPopover open={helpOpen} onOpenChange={setHelpOpen} />
 
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Toggle color theme"
-                onClick={toggleTheme}
-              >
-                {theme === "dark" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-                <span>{theme === "dark" ? "Dark" : "Light"}</span>
-              </Button>
-
-              {!isSnapshot && authMethod === "tailscale" && authUser && (
-                <span
-                  title="Authenticated via Tailscale"
-                  className="rounded-[4px] bg-[var(--surface-subtle)] px-2 py-0.5 font-mono text-[12px] text-[var(--muted)]"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Toggle color theme"
+                  onClick={toggleTheme}
                 >
-                  {authUser}
-                </span>
-              )}
-
-              {!isSnapshot && authMethod !== "tailscale" && (
-                <Button variant="ghost" size="sm" onClick={() => void handleLogout()}>
-                  Sign out
+                  {theme === "dark" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+                  <span className="hidden sm:inline">{theme === "dark" ? "Dark" : "Light"}</span>
                 </Button>
-              )}
+
+                {!isSnapshot && authMethod === "tailscale" && authUser && (
+                  <span
+                    title="Authenticated via Tailscale"
+                    className="hidden font-mono text-[12px] text-[var(--muted)] md:inline"
+                  >
+                    {authUser}
+                  </span>
+                )}
+
+                {!isSnapshot && authMethod !== "tailscale" && (
+                  <Button variant="ghost" size="sm" onClick={() => void handleLogout()}>
+                    Sign out
+                  </Button>
+                )}
+              </div>
             </div>
           </header>
 
-          <main id="main-content" tabIndex={-1} className="mt-3 focus:outline-none">
-            {missingSliceId && (
-              <div
-                role="alert"
-                className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border border-[var(--amber)] bg-[var(--amber-bg)] px-3.5 py-2 text-[13px] text-[var(--amber)]"
-              >
-                <span>
-                  Slice <code className="font-mono font-semibold">{missingSliceId}</code> was not found in the current board.
-                </span>
-                <Button variant="ghost" size="sm" onClick={() => setActiveSliceId(null)}>
-                  Dismiss
-                </Button>
-              </div>
-            )}
-
-            {/* View-scoped filter bar (hidden on Global Hotspots) */}
-            {view !== "hotspots" && (
+          {/* Unified inline filter hairline strip (Board & Ledger only) */}
+          {view !== "hotspots" && (
+            <div className="border-b border-[var(--border)] bg-[var(--bg)]">
               <div
                 id="filter-bar"
                 role="search"
                 aria-label="Filter slices and runs"
-                className="mb-2.5 flex flex-wrap items-center gap-2.5"
+                className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2.5 px-4 py-2 sm:px-6"
               >
                 <Select
                   value={repoFilter || "__all__"}
                   onValueChange={(v) => setRepoFilter(v === "__all__" ? "" : v)}
                 >
-                  <SelectTrigger id="repo-filter" aria-label="Filter by repository">
+                  <SelectTrigger id="repo-filter" aria-label="Filter by repository" className="h-8 text-[13px]">
                     <SelectValue placeholder="All repositories" />
                   </SelectTrigger>
                   <SelectContent>
@@ -602,13 +582,29 @@ export function App() {
                     }
                   }}
                   placeholder="Filter by ID, repo, verdict, expired… ( / )"
-                  className="h-9 min-w-[240px] max-w-[420px] flex-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[14px] text-[var(--ink)]"
+                  className="h-8 min-w-[220px] max-w-[380px] flex-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--border-strong)]"
                 />
                 {hasClearableFilters && (
                   <Button variant="ghost" size="sm" onClick={clearFilters}>
-                    Clear filters
+                    Clear
                   </Button>
                 )}
+              </div>
+            </div>
+          )}
+
+          <main id="main-content" tabIndex={-1} className="mx-auto max-w-[1440px] px-4 py-5 focus:outline-none sm:px-6">
+            {missingSliceId && (
+              <div
+                role="alert"
+                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--amber)] bg-[var(--amber-bg)] px-3.5 py-2 text-[13px] text-[var(--amber)]"
+              >
+                <span>
+                  Slice <code className="font-mono font-semibold">{missingSliceId}</code> was not found in the current board.
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => setActiveSliceId(null)}>
+                  Dismiss
+                </Button>
               </div>
             )}
 

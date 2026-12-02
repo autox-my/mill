@@ -92,10 +92,10 @@ export function LedgerView({
         </span>
       </div>
 
-      <div className="overflow-x-auto rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+      <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
         <table className="w-full border-collapse text-left">
           <thead>
-            <tr className="border-b border-[var(--border)] bg-[var(--surface-subtle)] text-[13px] font-semibold text-[var(--muted)]">
+            <tr className="border-b border-[var(--border)] text-[12px] font-medium text-[var(--muted)]">
               <th className="px-3 py-2.5">Time / ID</th>
               <th className="px-3 py-2.5">Slice</th>
               <th className="px-3 py-2.5">Harness / Model</th>

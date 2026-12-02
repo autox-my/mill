@@ -111,23 +111,21 @@ export function SliceDrawer({
 
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-6">
               <div className="grid min-w-0 grid-cols-1 gap-4 [&>*]:min-w-0">
-              {/* Ratification brief banner */}
+              {/* Ratification brief hairline bar */}
               <div
                 className={cn(
-                  "flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-[6px] border px-3.5 py-3",
-                  isHighRisk
-                    ? "border-[var(--red)] bg-[var(--red-bg)]"
-                    : "border-[var(--border)] bg-[var(--surface-subtle)]"
+                  "flex min-w-0 flex-wrap items-center justify-between gap-2 border-b pb-3",
+                  isHighRisk ? "border-[var(--red)]" : "border-[var(--border)]"
                 )}
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <VerdictBadge verdict={slice.last_verdict} />
                   <RiskBadge risk={risk} />
-                  <span className="font-mono text-[13px]">{formatState(slice.state)}</span>
+                  <span className="font-mono text-[12px] text-[var(--muted)]">{formatState(slice.state)}</span>
                 </div>
                 <span
                   className={cn(
-                    "min-w-0 break-words text-[13px]",
+                    "min-w-0 break-words font-mono text-[12px]",
                     isHighRisk
                       ? "font-medium text-[var(--red)]"
                       : slice.block_reason
@@ -145,8 +143,8 @@ export function SliceDrawer({
                 </span>
               </div>
 
-              {/* Metadata */}
-              <dl className="m-0 grid min-w-0 grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-[6px] bg-[var(--surface-subtle)] p-3 text-[13px]">
+              {/* Metadata (flat hairline grid, no nested box) */}
+              <dl className="m-0 grid min-w-0 grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-[var(--border)] pb-4 text-[13px]">
                 <dt className="text-[var(--muted)]">Repository</dt>
                 <dd className="m-0 min-w-0 break-words font-mono">{slice.repo}</dd>
                 <dt className="text-[var(--muted)]">Branch</dt>

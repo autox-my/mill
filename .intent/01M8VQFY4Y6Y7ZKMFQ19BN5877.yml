@@ -1,0 +1,32 @@
+schema: intentgate.lock/1
+id: 01M8VQFY4Y6Y7ZKMFQ19BN5877
+revision: 1
+base_ref: main
+root_intent:
+  sha256: ed6170556b5ea74bf435309908100b37f9cd8c87e6cdcb36700115c1fe7210c2
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: Design tokens and typography use Soot & Pale Lime palette, Geist/Geist Mono, sharp radii, and 1px hairline system
+    footprint:
+      - web/index.html
+      - web/src/index.css
+  - id: C2
+    text: Board, Ledger, Hotspots, App shell, and floating Slice Card eliminate nested box clutter with hairline divisions and rebuilt dist bundle
+    footprint:
+      - web/src/App.tsx
+      - web/src/components/**
+      - internal/webui/dist/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T15:55:39Z"
+  method: cli-confirm
+  review_duration_ms: 11758
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:84737571aa23fb016b370623c660681eb11c1e2a4507d3283061c9a1a4a3620c

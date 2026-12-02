@@ -131,14 +131,14 @@ export function BoardView({
   };
 
   return (
-    <div className="space-y-3">
-      {/* Exception-first triage bar */}
+    <div className="space-y-6">
+      {/* Flat inline triage strip (no boxed container) */}
       <div
         id="exception-bar"
         aria-label="Board status summary"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3"
       >
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <ExcPill
             label="ready for human"
             count={readyCount}
@@ -170,18 +170,18 @@ export function BoardView({
         </div>
         {(repoFilter || q) && (
           <div className="flex items-center gap-2 font-mono text-[12px] text-[var(--muted)]">
-            {repoFilter && <span>Repo: {repoFilter}</span>}
-            {q && <span>Match: &ldquo;{searchQuery.trim()}&rdquo;</span>}
+            {repoFilter && <span>{repoFilter}</span>}
+            {q && <span>&ldquo;{searchQuery.trim()}&rdquo;</span>}
           </div>
         )}
       </div>
 
       {/* Cold-start onboarding hint when DB has zero slices */}
       {slices.length === 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-[13px] text-[var(--muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3 text-[13px] text-[var(--muted)]">
           <span>
             No slices recorded yet. Create your first slice with{" "}
-            <code className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--ink)]">
+            <code className="rounded-[4px] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--ink)]">
               {COLD_START_CMD}
             </code>
             .
@@ -192,12 +192,12 @@ export function BoardView({
         </div>
       )}
 
-      {/* Primary 3-column left-to-right Kanban flow */}
+      {/* Flat hairline-divided 3-column left-to-right Kanban (no outer rounded lane boxes) */}
       <div
         id="board-grid"
-        className="grid grid-cols-1 gap-3.5 md:grid-cols-[repeat(2,minmax(220px,1fr))_minmax(280px,1.25fr)]"
+        className="grid grid-cols-1 gap-6 md:grid-cols-[repeat(2,minmax(220px,1fr))_minmax(280px,1.2fr)] md:gap-0 md:divide-x md:divide-[var(--border)]"
       >
-        {PRIMARY_LANES.map((laneDef) => {
+        {PRIMARY_LANES.map((laneDef, idx) => {
           const allInLane = slices.filter((sl) => laneDef.states.includes(sl.state));
           const items = visible
             .filter((sl) => laneDef.states.includes(sl.state))
@@ -212,24 +212,36 @@ export function BoardView({
               key={laneDef.key}
               aria-labelledby={headingId}
               className={cn(
-                "flex flex-col gap-2.5 rounded-[var(--radius)] border bg-[var(--surface-subtle)] p-2.5",
-                items.length === 0 ? "min-h-[112px]" : "min-h-[180px]",
-                laneDef.highlight ? "border-[var(--accent)]" : "border-[var(--border)]"
+                "flex min-w-0 flex-col gap-2.5",
+                idx === 0 && "md:pr-5",
+                idx === 1 && "md:px-5",
+                idx === 2 && "md:pl-5"
               )}
             >
-              <div className="flex items-baseline justify-between px-1 pt-0.5">
-                <h2 id={headingId} className="m-0 text-[15px] font-semibold text-[var(--ink)]">
+              <div
+                className={cn(
+                  "flex items-baseline justify-between border-b pb-2",
+                  laneDef.highlight ? "border-[var(--accent)]" : "border-[var(--border)]"
+                )}
+              >
+                <h2
+                  id={headingId}
+                  className={cn(
+                    "m-0 text-[13px] font-medium tracking-[-0.01em]",
+                    laneDef.highlight ? "text-[var(--accent)]" : "text-[var(--ink)]"
+                  )}
+                >
                   {laneDef.title}
                 </h2>
-                <span className="text-[13px] text-[var(--muted)]">{items.length}</span>
+                <span className="font-mono text-[12px] text-[var(--muted)]">{items.length}</span>
               </div>
               {items.length === 0 ? (
-                <p className="px-1 py-2 text-[13px] text-[var(--muted)]">
+                <p className="py-3 text-[13px] text-[var(--muted)]">
                   {hasFilters && allInLane.length > 0
-                    ? `No matching slices (${allInLane.length} hidden by filters)`
+                    ? `No matching slices (${allInLane.length} hidden)`
                     : laneDef.key === "human"
                       ? "All clear — nothing waiting"
-                      : "No slices"}
+                      : "No active slices"}
                 </p>
               ) : (
                 items.map((sl) => (
@@ -248,8 +260,8 @@ export function BoardView({
         })}
       </div>
 
-      {/* Collapsible secondary lanes (Backlog, Merged) */}
-      <div id="board-secondary" className="grid gap-2.5">
+      {/* Hairline-divided secondary drawers (Backlog, Merged) with dense tabular rows */}
+      <div id="board-secondary" className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
         {SECONDARY_LANES.map((laneDef) => {
           const allInLane = slices.filter((sl) => laneDef.states.includes(sl.state));
           const items = visible.filter((sl) => laneDef.states.includes(sl.state));
@@ -260,43 +272,68 @@ export function BoardView({
               key={laneDef.key}
               open={isOpen}
               onOpenChange={(next) => onToggleSecondary(laneDef.key, next)}
-              className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-subtle)]"
             >
-              <Collapsible.Trigger className="flex w-full cursor-pointer items-center justify-between px-3.5 py-2.5 text-left text-[14px] font-semibold text-[var(--ink)] select-none">
+              <Collapsible.Trigger className="flex w-full cursor-pointer items-center justify-between py-2.5 text-left text-[13px] font-medium text-[var(--ink)] transition-colors hover:text-[var(--accent)] select-none">
                 <span className="inline-flex items-center gap-2">
                   <ChevronRight
                     className={cn(
-                      "h-4 w-4 text-[var(--muted)] transition-transform duration-150 ease-out",
+                      "h-3.5 w-3.5 text-[var(--muted)] transition-transform duration-150 ease-out",
                       isOpen && "rotate-90"
                     )}
                     aria-hidden="true"
                   />
                   <span>{laneDef.title}</span>
                 </span>
-                <span className="text-[13px] font-normal text-[var(--muted)]">
+                <span className="font-mono text-[12px] font-normal text-[var(--muted)]">
                   {plural(items.length, "slice", "slices")}
-                  {hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ""}
+                  {hiddenCount > 0 ? ` · ${hiddenCount} hidden` : ""}
                 </span>
               </Collapsible.Trigger>
-              <Collapsible.Content className="px-3 pb-3">
+              <Collapsible.Content className="pb-3">
                 {items.length === 0 ? (
-                  <p className="px-1 py-1 text-[13px] text-[var(--muted)]">
+                  <p className="py-2 pl-5 text-[13px] text-[var(--muted)]">
                     {hiddenCount > 0
                       ? `No matching slices (${hiddenCount} hidden by filters)`
                       : "No slices"}
                   </p>
                 ) : (
-                  <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2.5">
-                    {items.map((sl) => (
-                      <SliceCard
-                        key={sl.id}
-                        slice={sl}
-                        sliceMap={sliceMap}
-                        isSnapshot={isSnapshot}
-                        inHumanLane={false}
-                        onClick={() => onOpenSlice(sl)}
-                      />
-                    ))}
+                  <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
+                    {items.map((sl) => {
+                      const lease = formatLease(sl, isSnapshot);
+                      const risk = sl.risk || "low";
+                      const unmet = (sl.needs ?? []).filter((dep) => sliceMap.get(dep)?.state !== "merged");
+                      return (
+                        <button
+                          key={sl.id}
+                          type="button"
+                          data-slice-id={sl.id}
+                          onClick={() => onOpenSlice(sl)}
+                          className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-2 py-2 text-left transition-colors hover:bg-[var(--surface)]"
+                        >
+                          <div className="flex min-w-0 flex-1 items-baseline gap-3">
+                            <span className="shrink-0 font-mono text-[12px] font-medium text-[var(--accent)]">
+                              {sl.id}
+                            </span>
+                            <span className="min-w-0 truncate text-[13px] text-[var(--ink)]">
+                              {sl.title}
+                            </span>
+                            {unmet.length > 0 && (
+                              <span className="shrink-0 font-mono text-[11px] text-[var(--amber)]">
+                                needs {unmet.join(", ")}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-3 font-mono text-[12px] text-[var(--muted)]">
+                            <span className="hidden sm:inline">{sl.repo}</span>
+                            {(risk === "medium" || risk === "high") && <RiskBadge risk={risk} />}
+                            {sl.last_verdict && sl.last_verdict !== "pending" && (
+                              <VerdictBadge verdict={sl.last_verdict} />
+                            )}
+                            <span>{lease.text}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </Collapsible.Content>
@@ -323,12 +360,12 @@ function ExcPill({
 }) {
   const toneClass =
     tone === "accent"
-      ? "bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface))] text-[var(--accent)]"
+      ? "text-[var(--accent)]"
       : tone === "danger"
-        ? "bg-[var(--red-bg)] text-[var(--red)]"
+        ? "text-[var(--red)]"
         : tone === "warn"
-          ? "bg-[var(--amber-bg)] text-[var(--amber)]"
-          : "bg-[var(--surface-subtle)] text-[var(--muted)]";
+          ? "text-[var(--amber)]"
+          : "text-[var(--muted)]";
 
   return (
     <button
@@ -336,14 +373,14 @@ function ExcPill({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "inline-flex cursor-pointer items-baseline gap-1.5 rounded-[5px] border px-2.5 py-1 text-[13px] transition-[border-color,background-color,transform] duration-150 ease-out active:scale-[0.97]",
+        "inline-flex cursor-pointer items-baseline gap-1.5 rounded-[4px] border px-2 py-1 text-[12px] transition-colors active:scale-[0.98]",
         toneClass,
         pressed
-          ? "border-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]"
-          : "border-transparent hover:border-[var(--border)]"
+          ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] text-[var(--ink)]"
+          : "border-transparent hover:border-[var(--border)] hover:bg-[var(--surface)]"
       )}
     >
-      {count !== null && <strong className="font-semibold text-current">{count}</strong>}
+      {count !== null && <strong className="font-mono font-semibold text-current">{count}</strong>}
       <span>{label}</span>
     </button>
   );
@@ -375,16 +412,13 @@ function SliceCard({
       onClick={onClick}
       aria-label={`${slice.id}: ${slice.title}. ${risk} risk, verdict ${slice.last_verdict || "pending"}, ${formatState(slice.state)}, ${lease.text}`}
       className={cn(
-        "grid w-full cursor-pointer gap-1.5 rounded-[6px] border p-3 text-left transition-[border-color,transform] duration-150 ease-out hover:-translate-y-[1px] hover:border-[var(--accent)] active:scale-[0.99]",
-        isHighRisk
-          ? inHumanLane
-            ? "high-risk-beam border-[var(--red)] bg-[color-mix(in_srgb,var(--surface)_90%,var(--red))]"
-            : "border-[var(--red)] bg-[color-mix(in_srgb,var(--surface)_94%,var(--red))]"
-          : "border-[var(--border)] bg-[var(--surface)]"
+        "mill-card grid w-full cursor-pointer gap-1.5 p-3.5 text-left",
+        isHighRisk && inHumanLane && "high-risk-beam !border-[var(--red)]",
+        isHighRisk && !inHumanLane && "!border-[var(--red)]"
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className="font-mono text-[13px] font-medium whitespace-nowrap text-[var(--ink)]">
+        <span className="font-mono text-[12px] font-medium whitespace-nowrap text-[var(--accent)]">
           {slice.id}
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -394,15 +428,20 @@ function SliceCard({
           )}
         </span>
       </div>
-      <div className="min-w-0 break-words font-medium text-[var(--ink)]">{slice.title}</div>
+      <div className="min-w-0 break-words text-[14px] font-medium leading-snug text-[var(--ink)]">
+        {slice.title}
+      </div>
       {slice.block_reason && (
-        <div className="min-w-0 truncate rounded bg-[var(--amber-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--amber)]" title={slice.block_reason}>
+        <div
+          className="min-w-0 truncate rounded-[4px] bg-[var(--amber-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--amber)]"
+          title={slice.block_reason}
+        >
           Blocked: {slice.block_reason}
         </div>
       )}
       {unmetNeeds.length > 0 && (
         <div className="flex flex-wrap gap-1 font-mono text-[11px]">
-          <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--muted)]">
+          <span className="rounded-[4px] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--amber)]">
             needs {unmetNeeds.join(", ")}
           </span>
         </div>
@@ -414,7 +453,7 @@ function SliceCard({
       )}
       <div
         className={cn(
-          "min-w-0 break-words text-[13px]",
+          "min-w-0 break-words font-mono text-[12px]",
           lease.level === "expired"
             ? "font-medium text-[var(--red)]"
             : lease.level === "warn"

@@ -1,60 +1,73 @@
 @import "tailwindcss";
 
+/*
+ * mill design system — Soot & Pale Lime (design-taste-frontend, sharp devtool tokens)
+ * Light mode: crisp editorial dispatch sheet
+ * Dark mode: #0f0f0f soot ground, #1a1a1a surface, #ffffff ink, #dafa9c pale lime accent (<3% screen)
+ */
 :root {
   color-scheme: light dark;
-  --bg: #f6f6f4;
+  --bg: #f7f7f5;
   --surface: #ffffff;
-  --surface-subtle: #efefe9;
-  --ink: #14171a;
-  --muted: #5a626a;
-  --border: #e0e2e6;
-  --accent: #0f766e;
+  --surface-subtle: #f0f0ec;
+  --ink: #111111;
+  --muted: #66666a;
+  --border: rgba(17, 17, 17, 0.11);
+  --border-strong: rgba(17, 17, 17, 0.22);
+  --accent: #2c6e1a;
   --accent-ink: #ffffff;
-  --green: #15803d;
-  --green-bg: rgba(21, 128, 61, 0.1);
+  --green: #166534;
+  --green-bg: rgba(22, 101, 52, 0.09);
   --red: #b91c1c;
-  --red-bg: rgba(185, 28, 28, 0.1);
+  --red-bg: rgba(185, 28, 28, 0.09);
   --amber: #9a3412;
-  --amber-bg: rgba(180, 83, 9, 0.12);
-  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, monospace;
-  --radius: 8px;
+  --amber-bg: rgba(154, 52, 18, 0.1);
+  --card-top-highlight: none;
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --radius: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #111315;
-    --surface: #181b1e;
-    --surface-subtle: #1f2327;
-    --ink: #ecedee;
-    --muted: #8e969e;
-    --border: #262b31;
-    --accent: #2dd4bf;
-    --accent-ink: #0c1716;
-    --green: #4ade80;
-    --green-bg: rgba(74, 222, 128, 0.12);
-    --red: #f87171;
-    --red-bg: rgba(248, 113, 113, 0.12);
-    --amber: #fbbf24;
-    --amber-bg: rgba(251, 191, 36, 0.14);
+    --bg: #0f0f0f;
+    --surface: #171717;
+    --surface-subtle: #141414;
+    --ink: #f5f5f5;
+    --muted: #8a8a8e;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --accent: #dafa9c;
+    --accent-ink: #0f0f0f;
+    --green: #86efac;
+    --green-bg: rgba(134, 239, 172, 0.1);
+    --red: #fca5a5;
+    --red-bg: rgba(252, 165, 165, 0.1);
+    --amber: #fcd34d;
+    --amber-bg: rgba(252, 211, 77, 0.11);
+    --card-top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #111315;
-  --surface: #181b1e;
-  --surface-subtle: #1f2327;
-  --ink: #ecedee;
-  --muted: #8e969e;
-  --border: #262b31;
-  --accent: #2dd4bf;
-  --accent-ink: #0c1716;
-  --green: #4ade80;
-  --green-bg: rgba(74, 222, 128, 0.12);
-  --red: #f87171;
-  --red-bg: rgba(248, 113, 113, 0.12);
-  --amber: #fbbf24;
-  --amber-bg: rgba(251, 191, 36, 0.14);
+  --bg: #0f0f0f;
+  --surface: #171717;
+  --surface-subtle: #141414;
+  --ink: #f5f5f5;
+  --muted: #8a8a8e;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --accent: #dafa9c;
+  --accent-ink: #0f0f0f;
+  --green: #86efac;
+  --green-bg: rgba(134, 239, 172, 0.1);
+  --red: #fca5a5;
+  --red-bg: rgba(252, 165, 165, 0.1);
+  --amber: #fcd34d;
+  --amber-bg: rgba(252, 211, 77, 0.11);
+  --card-top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 @layer base {
@@ -72,10 +85,11 @@
     line-height: 1.5;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
     color: var(--ink);
   }
 
@@ -89,7 +103,25 @@
   font-family: var(--font-mono);
 }
 
-/* Restrained Radix Sheet transitions (pure CSS data-state) */
+/* Precision card surface: 1px hairline + 1px dark top highlight, zero rest shadow, 2px hover lift */
+.mill-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--card-top-highlight);
+  transition: border-color 140ms ease-out, transform 140ms ease-out, background-color 140ms ease-out;
+}
+
+.mill-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+.mill-card:active {
+  transform: translateY(0);
+}
+
+/* Pure CSS Radix Sheet transitions */
 @keyframes mill-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -101,39 +133,35 @@
 }
 
 @keyframes mill-sheet-in {
-  from { scale: 0.97; opacity: 0; }
+  from { scale: 0.98; opacity: 0; }
   to { scale: 1; opacity: 1; }
 }
 
 @keyframes mill-sheet-out {
   from { scale: 1; opacity: 1; }
-  to { scale: 0.97; opacity: 0; }
+  to { scale: 0.98; opacity: 0; }
 }
 
 .mill-sheet-overlay[data-state="open"] {
-  animation: mill-fade-in 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: mill-fade-in 150ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .mill-sheet-overlay[data-state="closed"] {
-  animation: mill-fade-out 140ms ease-in forwards;
+  animation: mill-fade-out 130ms ease-in forwards;
 }
 
 .mill-sheet-content[data-state="open"] {
-  animation: mill-sheet-in 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: mill-sheet-in 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .mill-sheet-content[data-state="closed"] {
-  animation: mill-sheet-out 150ms ease-in forwards;
+  animation: mill-sheet-out 130ms ease-in forwards;
 }
 
-/* Restrained Magic UI BorderBeam (used strictly on high-risk Ready-for-human cards) */
+/* Restrained high-risk border beam (strictly for high-risk Ready-for-human cards) */
 @keyframes mill-border-beam {
-  0% {
-    background-position: 0% 50%;
-  }
-  100% {
-    background-position: 200% 50%;
-  }
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
 }
 
 .high-risk-beam {
@@ -149,7 +177,7 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in srgb, var(--red) 70%, transparent) 50%,
+    color-mix(in srgb, var(--red) 75%, transparent) 50%,
     transparent 100%
   );
   background-size: 200% 100%;

@@ -88,8 +88,11 @@ export function HotspotsView({
         </Button>
       </div>
 
-      {/* Cumulative KPI strip */}
-      <section aria-label="Global telemetry summary" className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
+      {/* Editorial hairline-divided KPI stat band (no 6 separate rounded boxes) */}
+      <section
+        aria-label="Global telemetry summary"
+        className="grid grid-cols-2 divide-x divide-y divide-[var(--border)] border-y border-[var(--border)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0"
+      >
         <KpiCard label="Total slices">
           <NumberTicker value={s.total_slices} />
         </KpiCard>
@@ -113,10 +116,10 @@ export function HotspotsView({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
         <div>
           <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Hotspot slices</h3>
-          <div className="overflow-x-auto rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-[var(--border)] bg-[var(--surface-subtle)] text-[13px] font-semibold text-[var(--muted)]">
+                <tr className="border-b border-[var(--border)] text-[12px] font-medium text-[var(--muted)]">
                   <th className="px-3 py-2.5">Slice</th>
                   <th className="px-3 py-2.5">Title</th>
                   <th className="px-3 py-2.5 text-right">Runs</th>
@@ -172,10 +175,10 @@ export function HotspotsView({
 
         <div>
           <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Recurring failure patterns</h3>
-          <div className="overflow-x-auto rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
             <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-[var(--border)] bg-[var(--surface-subtle)] text-[13px] font-semibold text-[var(--muted)]">
+                <tr className="border-b border-[var(--border)] text-[12px] font-medium text-[var(--muted)]">
                   <th className="px-3 py-2.5">Pattern</th>
                   <th className="px-3 py-2.5 text-right">Count</th>
                   <th className="px-3 py-2.5">Slices</th>
@@ -223,10 +226,10 @@ export function HotspotsView({
 
       <div>
         <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Model &amp; harness telemetry</h3>
-        <div className="overflow-x-auto rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+        <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-[var(--border)] bg-[var(--surface-subtle)] text-[13px] font-semibold text-[var(--muted)]">
+              <tr className="border-b border-[var(--border)] text-[12px] font-medium text-[var(--muted)]">
                 <th className="px-3 py-2.5">Scope</th>
                 <th className="px-3 py-2.5">Key</th>
                 <th className="px-3 py-2.5 text-right">Runs</th>
@@ -277,9 +280,9 @@ export function HotspotsView({
 
 function KpiCard({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5">
-      <span className="text-[13px] text-[var(--muted)]">{label}</span>
-      <strong className="text-[24px] font-semibold tracking-[-0.02em] text-[var(--ink)]">{children}</strong>
+    <div className="grid gap-1 px-4 py-3.5 first:pl-0">
+      <span className="text-[12px] text-[var(--muted)]">{label}</span>
+      <strong className="text-[26px] font-medium tracking-[-0.03em] text-[var(--ink)]">{children}</strong>
     </div>
   );
 }

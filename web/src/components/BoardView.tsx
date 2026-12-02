@@ -212,7 +212,8 @@ export function BoardView({
               key={laneDef.key}
               aria-labelledby={headingId}
               className={cn(
-                "flex min-h-[220px] flex-col gap-2.5 rounded-[var(--radius)] border bg-[var(--surface-subtle)] p-2.5",
+                "flex flex-col gap-2.5 rounded-[var(--radius)] border bg-[var(--surface-subtle)] p-2.5",
+                items.length === 0 ? "min-h-[112px]" : "min-h-[180px]",
                 laneDef.highlight ? "border-[var(--accent)]" : "border-[var(--border)]"
               )}
             >

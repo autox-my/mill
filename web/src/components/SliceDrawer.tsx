@@ -220,15 +220,15 @@ export function SliceDrawer({
                     onAnnounce={onAnnounce}
                   />
                 )}
-                <CommandRow
-                  code={claimCmd}
-                  copyText={claimCmd}
-                  label="Copy claim"
-                  primary={!hasBranch && !isMerged}
-                  disabled={isMerged}
-                  disabledTitle="Slice is already merged"
-                  onAnnounce={onAnnounce}
-                />
+                {!isMerged && (
+                  <CommandRow
+                    code={claimCmd}
+                    copyText={claimCmd}
+                    label="Copy claim"
+                    primary={!hasBranch}
+                    onAnnounce={onAnnounce}
+                  />
+                )}
               </div>
 
               {/* Run timeline */}

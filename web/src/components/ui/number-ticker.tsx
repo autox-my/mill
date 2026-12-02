@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { useReducedMotion, useSpring } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 
 interface NumberTickerProps {
   value: number;
@@ -8,24 +7,44 @@ interface NumberTickerProps {
 }
 
 export function NumberTicker({ value, format, className }: NumberTickerProps) {
-  const reduced = useReducedMotion();
-  const spring = useSpring(value, { stiffness: 180, damping: 28, mass: 0.6 });
   const [display, setDisplay] = useState(value);
+  const fromRef = useRef(value);
 
   useEffect(() => {
-    if (reduced) {
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReduced || fromRef.current === value) {
+      fromRef.current = value;
       setDisplay(value);
       return;
     }
-    spring.set(value);
-  }, [value, reduced, spring]);
 
-  useEffect(() => {
-    if (reduced) return;
-    return spring.on("change", (latest) => {
-      setDisplay(latest);
-    });
-  }, [reduced, spring]);
+    const startVal = fromRef.current;
+    const delta = value - startVal;
+    const durationMs = 260;
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = startVal + delta * eased;
+      setDisplay(next);
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        fromRef.current = value;
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+      fromRef.current = value;
+    };
+  }, [value]);
 
   const rendered = format ? format(display) : String(Math.round(display));
   return <span className={className}>{rendered}</span>;

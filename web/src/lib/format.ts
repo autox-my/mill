@@ -20,6 +20,7 @@ export function plural(n: number, singular: string, pluralWord: string): string 
 
 export function formatDuration(sec: number): string {
   const s = Math.round(Number(sec) || 0);
+  if (s <= 0) return "—";
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
   const rem = s % 60;
@@ -28,7 +29,8 @@ export function formatDuration(sec: number): string {
 
 export function formatCost(usd: number): string {
   const n = Number(usd) || 0;
-  return `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`;
+  if (n <= 0) return "—";
+  return `$${n.toFixed(n < 0.01 ? 4 : 2)}`;
 }
 
 export function formatTokens(n?: number): string {
@@ -46,7 +48,7 @@ export function formatRunTime(iso?: string): { short: string; full: string } {
 }
 
 export function isLeaseExpired(sl: Slice, isSnapshot: boolean, nowMs = Date.now()): boolean {
-  if (isSnapshot || !sl.owner || !sl.lease_expires_at) return false;
+  if (isSnapshot || sl.state === "merged" || !sl.owner || !sl.lease_expires_at) return false;
   return Date.parse(sl.lease_expires_at) <= nowMs;
 }
 
@@ -56,6 +58,9 @@ export interface LeaseDisplay {
 }
 
 export function formatLease(sl: Slice, isSnapshot: boolean, nowMs = Date.now()): LeaseDisplay {
+  if (sl.state === "merged") {
+    return { text: sl.owner ? `Merged (${sl.owner})` : "Merged", level: "ok" };
+  }
   if (!sl.owner) return { text: "Unclaimed", level: "ok" };
   if (isSnapshot || !sl.lease_expires_at) return { text: sl.owner, level: "ok" };
   const diffMs = Date.parse(sl.lease_expires_at) - nowMs;

@@ -137,7 +137,7 @@ export function HotspotsView({
                     const sl = sliceMap.get(h.slice_id);
                     return (
                       <tr key={h.slice_id} className="border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--surface-subtle)]">
-                        <td className="px-3 py-2.5 font-mono text-[13px]">
+                        <td className="px-3 py-2.5 font-mono text-[13px] whitespace-nowrap">
                           {sl ? (
                               <button
                                 type="button"

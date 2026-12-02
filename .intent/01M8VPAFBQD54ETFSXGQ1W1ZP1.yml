@@ -1,0 +1,37 @@
+schema: intentgate.lock/1
+id: 01M8VPAFBQD54ETFSXGQ1W1ZP1
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 4d51deeb82da1e2d4a03b0f83f7142f776eea1478a4ad7555fca0240c99637d9
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: motion dependency removed, NumberTicker uses zero-dep rAF with reduced-motion support, and repo filter uses themed Radix Select
+    footprint:
+      - web/package.json
+      - web/package-lock.json
+      - web/src/App.tsx
+      - web/src/components/ui/number-ticker.tsx
+      - web/src/components/ui/select.tsx
+  - id: C2
+    text: Merged slices hide expired lease noise and disabled Copy claim, Hotspots Slice IDs do not wrap, empty Kanban lanes are compact, unrecorded 0s/0 spend render as em-dash, and dist bundle is rebuilt
+    footprint:
+      - web/src/lib/format.ts
+      - web/src/components/BoardView.tsx
+      - web/src/components/HotspotsView.tsx
+      - web/src/components/SliceDrawer.tsx
+      - internal/webui/dist/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T15:35:11Z"
+  method: cli-confirm
+  review_duration_ms: 18951
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:9c78f0289f0983db1e9a3ab6c88022362bc720df621543447d07f75433b7fe35

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MotionConfig } from "motion/react";
 import { Moon, RefreshCw, Sun } from "lucide-react";
 import type { ObserverReport, QuickFilter, RunEvent, SessionInfo, Slice, StatsSummary, ViewTab } from "@/types/mill";
 import { ApiError, apiFetch, fetchAllDashboardData } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { HelpPopover } from "@/components/HelpPopover";
 import { BoardView } from "@/components/BoardView";
 import { LedgerView } from "@/components/LedgerView";
@@ -340,7 +340,7 @@ export function App() {
   };
 
   return (
-    <MotionConfig reducedMotion="user">
+    <>
       <span id="sr-announcer" className="sr-only" aria-live="polite">
         {srMsg}
       </span>
@@ -566,22 +566,22 @@ export function App() {
                 aria-label="Filter slices and runs"
                 className="mb-2.5 flex flex-wrap items-center gap-2.5"
               >
-                <label className="sr-only" htmlFor="repo-filter">
-                  Filter by repository
-                </label>
-                <select
-                  id="repo-filter"
-                  value={repoFilter}
-                  onChange={(e) => setRepoFilter(e.target.value)}
-                  className="h-9 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[14px] text-[var(--ink)]"
+                <Select
+                  value={repoFilter || "__all__"}
+                  onValueChange={(v) => setRepoFilter(v === "__all__" ? "" : v)}
                 >
-                  <option value="">All repositories</option>
-                  {repos.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id="repo-filter" aria-label="Filter by repository">
+                    <SelectValue placeholder="All repositories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">All repositories</SelectItem>
+                    {repos.map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {r}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <label className="sr-only" htmlFor="search-input">
                   Search slices or runs
                 </label>
@@ -671,6 +671,6 @@ export function App() {
           />
         </div>
       )}
-    </MotionConfig>
+    </>
   );
 }

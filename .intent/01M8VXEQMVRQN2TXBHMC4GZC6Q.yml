@@ -1,0 +1,40 @@
+schema: intentgate.lock/1
+id: 01M8VXEQMVRQN2TXBHMC4GZC6Q
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 250c8c2167ddfe4fdcdebb4b5f8ef745b3f6e076c123026d7bc52ca77aab55cc
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: Board merges filter and exception bars into one desktop toolbar row, quiets empty Ready for human lane, and borders unpressed ExcPills
+    footprint:
+      - web/src/App.tsx
+      - web/src/components/BoardView.tsx
+      - web/src/components/ui/select.tsx
+      - internal/webui/dist/**
+  - id: C2
+    text: Navbar wordmark uses span and view titles use h1 across Board, Ledger, and Hotspots
+    footprint:
+      - web/src/App.tsx
+      - web/src/components/BoardView.tsx
+      - web/src/components/LedgerView.tsx
+      - web/src/components/HotspotsView.tsx
+      - internal/webui/dist/**
+  - id: C3
+    text: DESIGN.md documents shipped Soot & Pale Lime colors, typography, and components accurately
+    footprint:
+      - DESIGN.md
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T17:39:51Z"
+  method: cli-confirm
+  review_duration_ms: 21864
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:c3c767d1f453f9160e48be4ed209d4e374eec6454d7b79e8d01c351ef13c546b

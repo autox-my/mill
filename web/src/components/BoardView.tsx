@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import { AlertTriangle, ChevronRight, CircleDot, Clock, FolderGit2, Link2, ShieldCheck, UserCheck } from "lucide-react";
 import type { QuickFilter, Slice, SliceState } from "@/types/mill";
@@ -65,6 +65,7 @@ interface BoardViewProps {
   quickFilter: QuickFilter;
   isSnapshot: boolean;
   openSecondary: Record<string, boolean>;
+  filterControls?: ReactNode;
   onToggleSecondary: (key: string, open: boolean) => void;
   onQuickFilterChange: (next: QuickFilter) => void;
   onOpenSlice: (sl: Slice) => void;
@@ -80,6 +81,7 @@ export function BoardView({
   quickFilter,
   isSnapshot,
   openSecondary,
+  filterControls,
   onToggleSecondary,
   onQuickFilterChange,
   onOpenSlice,
@@ -139,14 +141,17 @@ export function BoardView({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Flat inline triage strip (no boxed container) */}
+    <div className="space-y-5">
+      <h1 className="sr-only">Slice board</h1>
+
+      {/* Unified single-row Board toolbar: triage pills left, repo & search right */}
       <div
-        id="exception-bar"
-        aria-label="Board status summary"
-        className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3"
+        id="filter-bar"
+        role="search"
+        aria-label="Filter slices"
+        className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] pb-3"
       >
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div id="exception-bar" aria-label="Board status summary" className="flex flex-wrap items-center gap-1.5">
           <ExcPill
             label="ready for human"
             count={readyCount}
@@ -176,10 +181,9 @@ export function BoardView({
             onClick={() => toggleQuick("")}
           />
         </div>
-        {(repoFilter || q) && (
-          <div className="flex items-center gap-2 font-mono text-[12px] text-[var(--muted)]">
-            {repoFilter && <span>{repoFilter}</span>}
-            {q && <span>&ldquo;{searchQuery.trim()}&rdquo;</span>}
+        {filterControls && (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 sm:flex-initial">
+            {filterControls}
           </div>
         )}
       </div>
@@ -215,6 +219,7 @@ export function BoardView({
                 : urgencyRank(b, isSnapshot) - urgencyRank(a, isSnapshot)
             );
           const headingId = `lane-title-${laneDef.key}`;
+          const isHighlighted = Boolean(laneDef.highlight && items.length > 0);
           return (
             <section
               key={laneDef.key}
@@ -229,14 +234,14 @@ export function BoardView({
               <div
                 className={cn(
                   "flex items-baseline justify-between border-b pb-2",
-                  laneDef.highlight ? "border-[var(--accent)]" : "border-[var(--border)]"
+                  isHighlighted ? "border-[var(--accent)]" : "border-[var(--border)]"
                 )}
               >
                 <h2
                   id={headingId}
                   className={cn(
                     "m-0 inline-flex items-center gap-1.5 text-[13px] font-medium tracking-[-0.01em]",
-                    laneDef.highlight ? "text-[var(--accent)]" : "text-[var(--ink)]"
+                    isHighlighted ? "text-[var(--accent)]" : "text-[var(--ink)]"
                   )}
                 >
                   {laneDef.icon && <laneDef.icon className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />}
@@ -386,7 +391,7 @@ function ExcPill({
         toneClass,
         pressed
           ? "border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] text-[var(--ink)]"
-          : "border-transparent hover:border-[var(--border)] hover:bg-[var(--surface)]"
+          : "border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface)]"
       )}
     >
       {count !== null && <strong className="font-mono font-semibold text-current">{count}</strong>}

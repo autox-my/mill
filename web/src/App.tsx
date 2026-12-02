@@ -433,7 +433,7 @@ export function App() {
           <header className="border-b border-[var(--border)] bg-[var(--bg)]">
             <div className="mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
               <div className="flex h-full min-w-0 items-center gap-2.5 sm:gap-6">
-                <h1 className="m-0 flex shrink-0 items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                <span className="m-0 flex shrink-0 items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
                   <svg
                     width="16"
                     height="16"
@@ -447,7 +447,7 @@ export function App() {
                     <rect x="11.5" y="1.5" width="3" height="13" rx="0.75" fill="var(--accent)" />
                   </svg>
                   <span>mill</span>
-                </h1>
+                </span>
 
                 <nav
                   role="tablist"
@@ -564,13 +564,13 @@ export function App() {
             </div>
           </header>
 
-          {/* Unified inline filter hairline strip (Board & Ledger only) */}
-          {view !== "hotspots" && (
+          {/* Inline filter hairline strip (Ledger only; Board embeds filters in its unified toolbar) */}
+          {view === "ledger" && (
             <div className="border-b border-[var(--border)] bg-[var(--bg)]">
               <div
                 id="filter-bar"
                 role="search"
-                aria-label="Filter slices and runs"
+                aria-label="Filter runs"
                 className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2.5 px-4 py-2 sm:px-6"
               >
                 <Select
@@ -590,7 +590,7 @@ export function App() {
                   </SelectContent>
                 </Select>
                 <label className="sr-only" htmlFor="search-input">
-                  Search slices or runs
+                  Search runs
                 </label>
                 <input
                   ref={searchRef}
@@ -609,7 +609,7 @@ export function App() {
                     }
                   }}
                   placeholder="Filter by ID, repo, verdict, expired… ( / )"
-                  className="h-8 min-w-[220px] max-w-[380px] flex-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--border-strong)]"
+                  className="h-8 min-w-[200px] max-w-[380px] flex-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--border-strong)]"
                 />
                 {hasClearableFilters && (
                   <Button variant="ghost" size="sm" onClick={clearFilters}>
@@ -644,6 +644,53 @@ export function App() {
                   quickFilter={quickFilter}
                   isSnapshot={isSnapshot}
                   openSecondary={openSecondary}
+                  filterControls={
+                    <>
+                      <Select
+                        value={repoFilter || "__all__"}
+                        onValueChange={(v) => setRepoFilter(v === "__all__" ? "" : v)}
+                      >
+                        <SelectTrigger id="repo-filter" aria-label="Filter by repository" className="h-8 text-[13px]">
+                          <SelectValue placeholder="All repositories" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__all__">All repositories</SelectItem>
+                          {repos.map((r) => (
+                            <SelectItem key={r} value={r}>
+                              {r}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <label className="sr-only" htmlFor="search-input">
+                        Search slices
+                      </label>
+                      <input
+                        ref={searchRef}
+                        id="search-input"
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            if (searchQuery) {
+                              setSearchQuery("");
+                            } else {
+                              e.currentTarget.blur();
+                            }
+                          }
+                        }}
+                        placeholder="Filter… ( / )"
+                        className="h-8 min-w-[160px] flex-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--border-strong)] sm:w-[210px] sm:flex-initial"
+                      />
+                      {hasClearableFilters && (
+                        <Button variant="ghost" size="sm" onClick={clearFilters}>
+                          Clear
+                        </Button>
+                      )}
+                    </>
+                  }
                   onToggleSecondary={(key, open) =>
                     setOpenSecondary((prev) => ({ ...prev, [key]: open }))
                   }

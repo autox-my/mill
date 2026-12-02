@@ -72,7 +72,7 @@ export function HotspotsView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="m-0 text-[18px] font-semibold text-[var(--ink)]">Observer hotspots</h2>
+            <h1 className="m-0 text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink)]">Observer hotspots</h1>
             <span className="inline-flex items-center rounded-[4px] border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[12px] font-medium text-[var(--muted)]">
               Global · all repos
             </span>

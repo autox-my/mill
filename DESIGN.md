@@ -12,28 +12,38 @@
 
 ---
 
-## Visual Token Ladder (`web/src/index.css`)
+## Colors (`web/src/index.css` — Soot & Pale Lime)
 
-All colors, typography, and radii live in `:root` custom properties. Never introduce ad-hoc hex colors or generic SaaS gradients.
+All colors, typography, and radii live in `:root` custom properties. Never introduce ad-hoc hex colors or generic SaaS gradients. Dark mode uses `#0f0f0f` soot ground with `#dafa9c` pale lime reserved strictly for active focus, live signals, and non-empty ratification alerts (<3% screen area).
 
 | Role | Light (`:root`) | Dark (`[data-theme="dark"]` / `prefers-color-scheme`) | Usage |
 |---|---|---|---|
-| `--bg` | `#f6f6f4` | `#111315` | Page canvas, input surfaces, command rows |
-| `--surface` | `#ffffff` | `#181b1e` | Cards, tables, drawer, login card |
-| `--surface-subtle` | `#efefe9` | `#1f2327` | Lanes, table headers, secondary controls, chips |
-| `--ink` | `#14171a` | `#ecedee` | Primary text and headings |
-| `--muted` | `#5a626a` | `#8e969e` | Secondary labels, timestamps, metadata |
-| `--border` | `#e0e2e6` | `#262b31` | Structural 1px hairlines |
-| `--accent` / `--accent-ink` | `#0f766e` / `#ffffff` | `#2dd4bf` / `#0c1716` | Primary action, focus rings, `Ready for human` lane frame |
-| `--green` / `--green-bg` | `#15803d` / `rgba(21,128,61,0.1)` | `#4ade80` / `rgba(74,222,128,0.12)` | `GREEN` verdict |
-| `--amber` / `--amber-bg` | `#9a3412` / `rgba(180,83,9,0.12)` | `#fbbf24` / `rgba(251,191,36,0.14)` | `UNDECIDABLE`, `medium` risk, expiring-soon lease (`≤5m`) |
-| `--red` / `--red-bg` | `#b91c1c` / `rgba(185,28,28,0.1)` | `#f87171` / `rgba(248,113,113,0.12)` | `RED` verdict, `high` risk, expired lease, sync/auth errors |
+| `--bg` | `#f7f7f5` | `#0f0f0f` | Page canvas, inputs, command rows |
+| `--surface` | `#ffffff` | `#171717` | Slice cards, floating modal card, login card |
+| `--surface-subtle` | `#f0f0ec` | `#141414` | Subtle badges, hover rows, evidence pills |
+| `--ink` | `#111111` | `#f5f5f5` | Primary text and headings |
+| `--muted` | `#66666a` | `#8a8a8e` | Secondary labels, timestamps, metadata |
+| `--border` | `rgba(17,17,17,0.11)` | `rgba(255,255,255,0.09)` | Structural 1px hairlines |
+| `--border-strong` | `rgba(17,17,17,0.22)` | `rgba(255,255,255,0.18)` | Hover/focus hairlines |
+| `--accent` / `--accent-ink` | `#2c6e1a` / `#ffffff` | `#dafa9c` / `#0f0f0f` | Primary CTA, focus rings, active tab, non-empty `Ready for human` |
+| `--green` / `--green-bg` | `#166534` / `rgba(22,101,52,0.09)` | `#86efac` / `rgba(134,239,172,0.1)` | `GREEN` verdict |
+| `--amber` / `--amber-bg` | `#9a3412` / `rgba(154,52,18,0.1)` | `#fcd34d` / `rgba(252,211,77,0.11)` | `UNDECIDABLE`, `medium` risk, blocked slice, expiring lease (`≤5m`) |
+| `--red` / `--red-bg` | `#b91c1c` / `rgba(185,28,28,0.09)` | `#fca5a5` / `rgba(252,165,165,0.1)` | `RED` verdict, `high` risk, expired lease, sync/auth errors |
 
-### Typography & Motion Rules
+## Typography
+
+- **Sans (`--font-sans`):** `"Geist", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif` — 13px body, 18px view `<h1>` titles (`-0.02em`), 26px KPI numerals (`-0.03em`).
+- **Mono (`--font-mono`):** `"Geist Mono", "JetBrains Mono", ui-monospace, Menlo, monospace` — strictly for data (slice IDs, commands, branches, claims, verdicts, metrics), never as costume.
 - **Tabular numerals:** `font-variant-numeric: tabular-nums` on `body` for all counts, durations, spend, and lease countdowns.
-- **Monospace is for data, not costume:** Use `--font-mono` strictly for slice IDs, commands, branches, claims, verdicts, and numeric metrics.
-- **Reduced motion:** Respect `@media (prefers-reduced-motion: reduce)` on all transitions.
-- **Focus & selection:** Consistent `:focus-visible` (`2px solid var(--accent)`, `2px` offset) on every interactive control; palette-tinted `::selection`.
+- **Heading hierarchy:** Top bar `mill` wordmark is a `<span>`; every primary view (`Board`, `Ledger`, `Hotspots`) owns a single `<h1>` above its `<h2>`/`<h3>` sections.
+- **Focus, selection & motion:** `:focus-visible` (`2px solid var(--accent)`, `2px` offset), palette-tinted `::selection`, and `@media (prefers-reduced-motion: reduce)` honored everywhere.
+
+## Components (`web/src/components/`)
+
+- **Primitives (`ui/`):** Radix-backed `Select`, `Popover`, `Sheet` (centered floating Slice Card modal), `Button` (`primary` / `ghost` / `danger`, `4px` radius), `RiskBadge` / `VerdictBadge`, and zero-dep `NumberTicker`.
+- **Board (`BoardView.tsx`):** Single unified toolbar row (bordered `ExcPill` triage filters + repo/search), hairline-divided 3-column left-to-right Kanban (`In progress` → `Verify & review` → `Ready for human`, highlighted only when non-empty), and auto-expanding collapsible `Backlog`/`Merged` tabular drawers.
+- **Slice Card (`SliceDrawer.tsx`):** Centered floating modal (`max-w-[740px]`), stacked non-exclusive alert rows (`blocked`, `high risk`, `expired lease`), icon-led metadata (empty rows hidden), and lease-aware `CommandRow` bench (`Claim` / `Renew` / `Take over`).
+- **Ledger & Hotspots (`LedgerView.tsx`, `HotspotsView.tsx`):** Hairline-divided full-width tables (`Exceptions only` toggle on Ledger; KPI band → `Recurring failure patterns` → `Model & harness telemetry` → `Hotspot slices` on Hotspots).
 
 ---
 

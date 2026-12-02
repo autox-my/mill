@@ -70,7 +70,7 @@ export function LedgerView({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <h2 className="m-0 text-[16px] font-semibold text-[var(--ink)]">Run ledger</h2>
+          <h1 className="m-0 text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink)]">Run ledger</h1>
           <button
             type="button"
             aria-pressed={exceptionsOnly}

@@ -238,3 +238,45 @@ func TestTelemetryAndCycleTime(t *testing.T) {
 		t.Fatalf("unexpected byHarness breakdown: %+v", byHarness)
 	}
 }
+
+func TestNormalizeRunFilter(t *testing.T) {
+	ts := time.Date(2026, 12, 2, 10, 0, 0, 0, time.FixedZone("UTC+8", 8*3600))
+	got, err := NormalizeRunFilter(RunFilter{
+		Since:                &ts,
+		Repo:                 " autox-my/mill ",
+		SliceID:              " S-01 ",
+		Verdict:              VerdictRed,
+		MinAmendments:        1,
+		MinFootprintFindings: 2,
+		Order:                "ASC",
+		Limit:                999,
+	})
+	if err != nil {
+		t.Fatalf("NormalizeRunFilter valid: %v", err)
+	}
+	if got.Repo != "autox-my/mill" || got.SliceID != "S-01" || got.Order != "asc" || got.Limit != MaxRunLimit {
+		t.Fatalf("unexpected normalized filter: %+v", got)
+	}
+	if got.Since == nil || !got.Since.Equal(ts) || got.Since.Location() != time.UTC {
+		t.Fatalf("expected UTC Since, got %v", got.Since)
+	}
+
+	// Default order and limit
+	def, err := NormalizeRunFilter(RunFilter{})
+	if err != nil || def.Order != "desc" || def.Limit != DefaultRunLimit {
+		t.Fatalf("defaults: got (%+v, %v)", def, err)
+	}
+
+	// Invalid cases
+	for _, bad := range []RunFilter{
+		{Verdict: Verdict("BOGUS")},
+		{MinAmendments: -1},
+		{MinFootprintFindings: -1},
+		{Limit: -1},
+		{Order: "random"},
+	} {
+		if _, err := NormalizeRunFilter(bad); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("expected ErrInvalidInput for %+v, got %v", bad, err)
+		}
+	}
+}

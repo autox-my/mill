@@ -120,6 +120,21 @@ func (s *Server) buildTools() []toolDef {
 			}, []string{"slice_id", "harness", "phase", "verdict"}),
 			call: s.callRecordRun,
 		},
+		{
+			Name:        "list_runs",
+			Description: "Query historical run ledger events (read-only) with optional watermark, repo, slice, verdict, and friction threshold filters.",
+			InputSchema: objectSchema(map[string]any{
+				"since":                  stringProp("Optional ISO-8601 / RFC3339 timestamp watermark; returns runs created strictly after this time"),
+				"repo":                   stringProp("Optional repository filter (e.g. autox-my/pypals)"),
+				"slice_id":               stringProp("Optional slice identifier filter"),
+				"verdict":                enumStringProp("Optional run verdict filter", validVerdicts),
+				"min_amendments":         intProp("Optional minimum amendments count"),
+				"min_footprint_findings": intProp("Optional minimum footprint findings count"),
+				"order":                  enumStringProp("Optional chronological ordering (defaults to desc)", []string{"asc", "desc"}),
+				"limit":                  intProp("Optional pagination cap (default 100, max 500)"),
+			}, nil),
+			call: s.callListRuns,
+		},
 	}
 }
 
@@ -325,6 +340,47 @@ func (s *Server) callRecordRun(ctx context.Context, raw json.RawMessage) (any, e
 		Notes:             args.Notes,
 	}
 	return s.store.RecordRun(ctx, ev)
+}
+
+func (s *Server) callListRuns(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args struct {
+		Since                string `json:"since"`
+		Repo                 string `json:"repo"`
+		SliceID              string `json:"slice_id"`
+		Verdict              string `json:"verdict"`
+		MinAmendments        int    `json:"min_amendments"`
+		MinFootprintFindings int    `json:"min_footprint_findings"`
+		Order                string `json:"order"`
+		Limit                int    `json:"limit"`
+	}
+	if err := decodeArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	var sincePtr *time.Time
+	if rawSince := strings.TrimSpace(args.Since); rawSince != "" {
+		t, err := time.Parse(time.RFC3339Nano, rawSince)
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid since timestamp %q (expected ISO-8601 / RFC3339)", domain.ErrInvalidInput, rawSince)
+		}
+		sincePtr = &t
+	}
+	runs, err := s.store.QueryRuns(ctx, domain.RunFilter{
+		Since:                sincePtr,
+		Repo:                 args.Repo,
+		SliceID:              args.SliceID,
+		Verdict:              domain.Verdict(args.Verdict),
+		MinAmendments:        args.MinAmendments,
+		MinFootprintFindings: args.MinFootprintFindings,
+		Order:                args.Order,
+		Limit:                args.Limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if runs == nil {
+		runs = []domain.RunEvent{}
+	}
+	return runs, nil
 }
 
 func decodeArgs(raw json.RawMessage, dst any) error {

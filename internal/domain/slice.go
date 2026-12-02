@@ -109,6 +109,58 @@ type RunEvent struct {
 	CreatedAt         time.Time `json:"created_at"`
 }
 
+// DefaultRunLimit and MaxRunLimit bound paginated run-ledger queries.
+const (
+	DefaultRunLimit = 100
+	MaxRunLimit     = 500
+)
+
+// RunFilter specifies optional read-only filters and deterministic ordering for run-ledger queries.
+type RunFilter struct {
+	Since                *time.Time
+	Repo                 string
+	SliceID              string
+	Verdict              Verdict
+	MinAmendments        int
+	MinFootprintFindings int
+	Order                string // "asc" or "desc"; defaults to "desc"
+	Limit                int    // defaults to DefaultRunLimit (100); capped at MaxRunLimit (500)
+}
+
+// NormalizeRunFilter trims, validates, and applies defaults/caps to a RunFilter.
+func NormalizeRunFilter(f RunFilter) (RunFilter, error) {
+	out := RunFilter{
+		Repo:                 strings.TrimSpace(f.Repo),
+		SliceID:              strings.TrimSpace(f.SliceID),
+		Verdict:              Verdict(strings.TrimSpace(string(f.Verdict))),
+		MinAmendments:        f.MinAmendments,
+		MinFootprintFindings: f.MinFootprintFindings,
+		Order:                strings.ToLower(strings.TrimSpace(f.Order)),
+		Limit:                f.Limit,
+	}
+	if f.Since != nil {
+		utc := f.Since.UTC()
+		out.Since = &utc
+	}
+	if out.Verdict != "" && !validVerdicts[out.Verdict] {
+		return RunFilter{}, fmt.Errorf("%w: invalid verdict %q (valid: pending, GREEN, RED, UNDECIDABLE)", ErrInvalidInput, out.Verdict)
+	}
+	if out.MinAmendments < 0 || out.MinFootprintFindings < 0 || out.Limit < 0 {
+		return RunFilter{}, fmt.Errorf("%w: min_amendments, min_footprint_findings, and limit must be non-negative", ErrInvalidInput)
+	}
+	if out.Order == "" {
+		out.Order = "desc"
+	} else if out.Order != "asc" && out.Order != "desc" {
+		return RunFilter{}, fmt.Errorf("%w: invalid order %q (valid: asc, desc)", ErrInvalidInput, f.Order)
+	}
+	if out.Limit == 0 {
+		out.Limit = DefaultRunLimit
+	} else if out.Limit > MaxRunLimit {
+		out.Limit = MaxRunLimit
+	}
+	return out, nil
+}
+
 // CycleTimeStats summarizes created-to-merged duration across merged slices.
 type CycleTimeStats struct {
 	MergedCount int     `json:"merged_count"`

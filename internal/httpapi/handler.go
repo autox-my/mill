@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ type Store interface {
 	UpdateSliceState(ctx context.Context, id string, next domain.SliceState, verdict domain.Verdict, risk domain.RiskLevel, now time.Time) (domain.Slice, error)
 	RecordRun(ctx context.Context, ev domain.RunEvent) (domain.RunEvent, error)
 	ListRuns(ctx context.Context, sliceID string, limit int) ([]domain.RunEvent, error)
+	QueryRuns(ctx context.Context, filter domain.RunFilter) ([]domain.RunEvent, error)
 	Stats(ctx context.Context) (domain.StatsSummary, error)
 }
 
@@ -77,6 +79,7 @@ func NewHandlerWithConfig(cfg Config) http.Handler {
 	apiMux.HandleFunc("POST /slices/{id}/renew", s.handleRenewLease)
 	apiMux.HandleFunc("POST /slices/{id}/update", s.handleUpdateSlice)
 	apiMux.HandleFunc("GET /runs", s.handleListRuns)
+	apiMux.HandleFunc("GET /api/runs", s.handleListRuns)
 	apiMux.HandleFunc("POST /runs", s.handleRecordRun)
 	apiMux.HandleFunc("GET /stats", s.handleStats)
 	apiMux.HandleFunc("GET /observer/report", s.handleObserverReport)
@@ -294,14 +297,12 @@ func (s *server) handleUpdateSlice(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleListRuns(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	sliceID := q.Get("slice_id")
-	limit, err := parseLimit(q.Get("limit"))
+	filter, err := parseRunFilter(r.URL.Query())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	runs, err := s.store.ListRuns(r.Context(), sliceID, limit)
+	runs, err := s.store.QueryRuns(r.Context(), filter)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -310,6 +311,50 @@ func (s *server) handleListRuns(w http.ResponseWriter, r *http.Request) {
 		runs = []domain.RunEvent{}
 	}
 	writeJSON(w, http.StatusOK, runs)
+}
+
+func parseRunFilter(q url.Values) (domain.RunFilter, error) {
+	limit, err := parseNonNegativeInt("limit", q.Get("limit"))
+	if err != nil {
+		return domain.RunFilter{}, err
+	}
+	minAmend, err := parseNonNegativeInt("min_amendments", q.Get("min_amendments"))
+	if err != nil {
+		return domain.RunFilter{}, err
+	}
+	minFind, err := parseNonNegativeInt("min_footprint_findings", q.Get("min_footprint_findings"))
+	if err != nil {
+		return domain.RunFilter{}, err
+	}
+	var sincePtr *time.Time
+	if rawSince := strings.TrimSpace(q.Get("since")); rawSince != "" {
+		t, err := time.Parse(time.RFC3339Nano, rawSince)
+		if err != nil {
+			return domain.RunFilter{}, fmt.Errorf("%w: invalid since timestamp %q (expected ISO-8601 / RFC3339)", domain.ErrInvalidInput, rawSince)
+		}
+		sincePtr = &t
+	}
+	return domain.NormalizeRunFilter(domain.RunFilter{
+		Since:                sincePtr,
+		Repo:                 q.Get("repo"),
+		SliceID:              q.Get("slice_id"),
+		Verdict:              domain.Verdict(q.Get("verdict")),
+		MinAmendments:        minAmend,
+		MinFootprintFindings: minFind,
+		Order:                q.Get("order"),
+		Limit:                limit,
+	})
+}
+
+func parseNonNegativeInt(name, raw string) (int, error) {
+	if strings.TrimSpace(raw) == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("%w: invalid %s %q", domain.ErrInvalidInput, name, raw)
+	}
+	return n, nil
 }
 
 func (s *server) handleRecordRun(w http.ResponseWriter, r *http.Request) {

@@ -38,6 +38,7 @@ type Store interface {
 	RenewLease(ctx context.Context, id, owner string, ttl time.Duration, now time.Time) (domain.Slice, error)
 	UpdateSliceState(ctx context.Context, id string, next domain.SliceState, verdict domain.Verdict, risk domain.RiskLevel, now time.Time) (domain.Slice, error)
 	RecordRun(ctx context.Context, ev domain.RunEvent) (domain.RunEvent, error)
+	QueryRuns(ctx context.Context, filter domain.RunFilter) ([]domain.RunEvent, error)
 }
 
 type rpcRequest struct {

@@ -494,6 +494,86 @@ func (s *Store) ListRuns(ctx context.Context, sliceID string, limit int) ([]doma
 	return out, rows.Err()
 }
 
+// QueryRuns returns recorded run events matching optional filters with deterministic ordering and pagination.
+func (s *Store) QueryRuns(ctx context.Context, filter domain.RunFilter) ([]domain.RunEvent, error) {
+	f, err := domain.NormalizeRunFilter(filter)
+	if err != nil {
+		return nil, err
+	}
+	query, args := buildRunQuery(f)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query runs: %w", err)
+	}
+	defer rows.Close()
+
+	var out []domain.RunEvent
+	for rows.Next() {
+		ev, err := scanRunEvent(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan run event: %w", err)
+		}
+		if f.Since != nil && !ev.CreatedAt.After(*f.Since) {
+			continue
+		}
+		out = append(out, ev)
+		if len(out) >= f.Limit {
+			break
+		}
+	}
+	return out, rows.Err()
+}
+
+func buildRunQuery(f domain.RunFilter) (string, []any) {
+	query := `
+		SELECT r.id, r.slice_id, r.harness, r.model, r.phase, r.verdict, r.duration_sec, r.tokens_in, r.tokens_out, r.cost_usd, r.amendments, r.footprint_findings, r.req_diff_direction, r.notes, r.created_at
+		FROM run_events r`
+	if f.Repo != "" {
+		query += " JOIN slices s ON s.id = r.slice_id"
+	}
+
+	var clauses []string
+	var args []any
+	if f.Repo != "" {
+		clauses = append(clauses, "s.repo = ?")
+		args = append(args, f.Repo)
+	}
+	if f.SliceID != "" {
+		clauses = append(clauses, "r.slice_id = ?")
+		args = append(args, f.SliceID)
+	}
+	if f.Verdict != "" {
+		clauses = append(clauses, "r.verdict = ?")
+		args = append(args, string(f.Verdict))
+	}
+	if f.MinAmendments > 0 {
+		clauses = append(clauses, "r.amendments >= ?")
+		args = append(args, f.MinAmendments)
+	}
+	if f.MinFootprintFindings > 0 {
+		clauses = append(clauses, "r.footprint_findings >= ?")
+		args = append(args, f.MinFootprintFindings)
+	}
+	if f.Since != nil {
+		// Coarse julianday pre-filter (~1.7s margin); exact UTC nanosecond check happens in Go.
+		clauses = append(clauses, "julianday(r.created_at) >= julianday(?) - 0.00002")
+		args = append(args, formatTime(*f.Since))
+	}
+	if len(clauses) > 0 {
+		query += " WHERE " + strings.Join(clauses, " AND ")
+	}
+	if f.Order == "asc" {
+		query += " ORDER BY julianday(r.created_at) ASC, r.id ASC"
+	} else {
+		query += " ORDER BY julianday(r.created_at) DESC, r.id DESC"
+	}
+	if f.Since == nil {
+		query += " LIMIT ?"
+		args = append(args, f.Limit)
+	}
+	return query, args
+}
+
 // Stats returns aggregated slice, cycle time, spend, and run ledger counts.
 func (s *Store) Stats(ctx context.Context) (domain.StatsSummary, error) {
 	summary := domain.StatsSummary{ByState: make(map[domain.SliceState]int)}

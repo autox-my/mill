@@ -114,6 +114,10 @@ func TestHTTPClient_RoundTripAndErrors(t *testing.T) {
 	if err != nil || len(runs) != 1 || runs[0].TokensOut != 200 {
 		t.Fatalf("ListRuns: err=%v runs=%+v", err, runs)
 	}
+	qRuns, err := c.QueryRuns(ctx, domain.RunFilter{Repo: "autox-my/mill", Verdict: domain.VerdictGreen, Order: "asc", Limit: 5})
+	if err != nil || len(qRuns) != 1 || qRuns[0].SliceID != "S-20" {
+		t.Fatalf("QueryRuns: err=%v runs=%+v", err, qRuns)
+	}
 
 	stats, err := c.Stats(ctx)
 	if err != nil || stats.TotalSlices != 1 || stats.GreenRuns != 1 || stats.TotalTokensIn != 800 || stats.TotalCostUSD < 0.029 || len(stats.ByModel) != 1 {

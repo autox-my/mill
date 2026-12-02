@@ -126,8 +126,8 @@ func TestMCP_LifecycleAndToolsList(t *testing.T) {
 	if err := json.Unmarshal(resps[1].Result, &listRes); err != nil {
 		t.Fatalf("unmarshal tools/list: %v", err)
 	}
-	if len(listRes.Tools) != 6 {
-		t.Fatalf("expected 6 tools, got %d", len(listRes.Tools))
+	if len(listRes.Tools) != 7 {
+		t.Fatalf("expected 7 tools, got %d", len(listRes.Tools))
 	}
 	want := map[string]bool{
 		"create_slice": false,
@@ -136,6 +136,7 @@ func TestMCP_LifecycleAndToolsList(t *testing.T) {
 		"renew_lease":  false,
 		"update_slice": false,
 		"record_run":   false,
+		"list_runs":    false,
 	}
 	for _, tool := range listRes.Tools {
 		if _, ok := want[tool.Name]; !ok {
@@ -276,6 +277,9 @@ func (failingStore) UpdateSliceState(context.Context, string, domain.SliceState,
 }
 func (failingStore) RecordRun(context.Context, domain.RunEvent) (domain.RunEvent, error) {
 	return domain.RunEvent{}, errors.New("db connection lost")
+}
+func (failingStore) QueryRuns(context.Context, domain.RunFilter) ([]domain.RunEvent, error) {
+	return nil, errors.New("db connection lost")
 }
 
 func TestMCP_InternalError(t *testing.T) {
@@ -480,5 +484,47 @@ func TestMCP_UpdateSliceSchemaAndErrors(t *testing.T) {
 	r4 := decodeToolResult(t, resps[3])
 	if !r4.IsError || !strings.Contains(r4.Content[0].Text, "ready_for_human") {
 		t.Errorf("unknown state MCP error = %q, want valid states list", r4.Content[0].Text)
+	}
+}
+
+func TestMCP_ListRuns(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 2, 2, 0, 0, 0, time.UTC)
+	if err := st.CreateSlice(ctx, domain.Slice{ID: "PP-9", Repo: "autox-my/pypals", Title: "Pypals", CreatedAt: t0, UpdatedAt: t0}); err != nil {
+		t.Fatalf("create PP-9: %v", err)
+	}
+	if err := st.CreateSlice(ctx, domain.Slice{ID: "ML-9", Repo: "autox-my/mill", Title: "Mill", CreatedAt: t0, UpdatedAt: t0}); err != nil {
+		t.Fatalf("create ML-9: %v", err)
+	}
+	if _, err := st.RecordRun(ctx, domain.RunEvent{
+		SliceID: "PP-9", Harness: "codex", Phase: "red", Verdict: domain.VerdictRed, Amendments: 2, FootprintFindings: 1, Notes: "async race", CreatedAt: t0.Add(time.Minute),
+	}); err != nil {
+		t.Fatalf("record PP-9 run: %v", err)
+	}
+	if _, err := st.RecordRun(ctx, domain.RunEvent{
+		SliceID: "ML-9", Harness: "claude-code", Phase: "verify", Verdict: domain.VerdictGreen, CreatedAt: t0.Add(2 * time.Minute),
+	}); err != nil {
+		t.Fatalf("record ML-9 run: %v", err)
+	}
+
+	srv := mcp.NewServer(st)
+	resps := runRPC(t, srv,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_runs","arguments":{"repo":"autox-my/pypals","verdict":"RED","min_amendments":2,"min_footprint_findings":1,"order":"asc","limit":10}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_runs","arguments":{"since":"2026-12-02T02:01:00Z","order":"asc"}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_runs","arguments":{"since":"not-a-time"}}}`,
+	)
+
+	r1 := decodeToolResult(t, resps[0])
+	if r1.IsError || !strings.Contains(r1.Content[0].Text, `"slice_id":"PP-9"`) || strings.Contains(r1.Content[0].Text, `"slice_id":"ML-9"`) {
+		t.Fatalf("list_runs friction filter = %+v", r1)
+	}
+	r2 := decodeToolResult(t, resps[1])
+	if r2.IsError || !strings.Contains(r2.Content[0].Text, `"slice_id":"ML-9"`) || strings.Contains(r2.Content[0].Text, `"slice_id":"PP-9"`) {
+		t.Fatalf("list_runs since watermark = %+v", r2)
+	}
+	r3 := decodeToolResult(t, resps[2])
+	if !r3.IsError || !strings.Contains(r3.Content[0].Text, "invalid since timestamp") {
+		t.Fatalf("list_runs bad since = %+v", r3)
 	}
 }

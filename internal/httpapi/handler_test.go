@@ -602,3 +602,72 @@ func TestUI_ServesEmbeddedAssetsWithoutAuth(t *testing.T) {
 		t.Fatalf("unauth GET /slices: got %d, want 401", rec.Code)
 	}
 }
+
+func TestRuns_QueryFiltersAndAlias(t *testing.T) {
+	_, h := newTestServer(t, testToken)
+	auth := authHeader(testToken)
+
+	for _, sl := range []domain.Slice{
+		{ID: "PP-8", Repo: "autox-my/pypals", Title: "Pypals friction"},
+		{ID: "ML-8", Repo: "autox-my/mill", Title: "Mill friction"},
+	} {
+		if rec := doReq(t, h, http.MethodPost, "/slices", auth, sl); rec.Code != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", sl.ID, rec.Code, rec.Body.String())
+		}
+	}
+
+	t1 := "2026-12-02T01:00:00Z"
+	t2 := "2026-12-02T01:05:00Z"
+	for _, ev := range []map[string]any{
+		{"slice_id": "PP-8", "harness": "codex", "phase": "red", "verdict": "RED", "amendments": 2, "footprint_findings": 1, "notes": "race", "created_at": t1},
+		{"slice_id": "ML-8", "harness": "claude-code", "phase": "verify", "verdict": "GREEN", "amendments": 0, "footprint_findings": 0, "notes": "clean", "created_at": t2},
+	} {
+		if rec := doReq(t, h, http.MethodPost, "/runs", auth, ev); rec.Code != http.StatusCreated {
+			t.Fatalf("record run: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+
+	// Unauthenticated /api/runs must fail closed.
+	if rec := doReq(t, h, http.MethodGet, "/api/runs", "", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth GET /api/runs: got %d, want 401", rec.Code)
+	}
+
+	// Filter via /api/runs alias: repo + verdict + min_amendments + min_footprint_findings.
+	rec := doReq(t, h, http.MethodGet, "/api/runs?repo=autox-my/pypals&verdict=RED&min_amendments=2&min_footprint_findings=1&order=asc&limit=10", auth, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/runs filtered: got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var got []domain.RunEvent
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatalf("decode /api/runs: %v", err)
+	}
+	if len(got) != 1 || got[0].SliceID != "PP-8" || got[0].Notes != "race" {
+		t.Fatalf("unexpected /api/runs result: %+v", got)
+	}
+
+	// Watermark since=t1 returns only t2.
+	rec = doReq(t, h, http.MethodGet, "/runs?since="+t1+"&order=asc", auth, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /runs since: got %d (%s)", rec.Code, rec.Body.String())
+	}
+	got = nil
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatalf("decode /runs since: %v", err)
+	}
+	if len(got) != 1 || got[0].SliceID != "ML-8" {
+		t.Fatalf("unexpected since result: %+v", got)
+	}
+
+	// Invalid query params -> 400 Bad Request.
+	for _, bad := range []string{
+		"/runs?since=not-a-timestamp",
+		"/runs?verdict=BOGUS",
+		"/runs?min_amendments=-1",
+		"/runs?min_footprint_findings=abc",
+		"/runs?order=sideways",
+	} {
+		if rec := doReq(t, h, http.MethodGet, bad, auth, nil); rec.Code != http.StatusBadRequest {
+			t.Fatalf("GET %s: got %d, want 400", bad, rec.Code)
+		}
+	}
+}

@@ -525,3 +525,54 @@ CREATE TABLE run_events (
 		t.Fatalf("unexpected breakdowns: models=%+v harnesses=%+v", summary.ByModel, summary.ByHarness)
 	}
 }
+
+func TestQueryRuns_FiltersOrderAndPagination(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC)
+
+	for _, sl := range []domain.Slice{
+		{ID: "PP-1", Repo: "autox-my/pypals", Title: "Pypals slice", CreatedAt: t0, UpdatedAt: t0},
+		{ID: "ML-1", Repo: "autox-my/mill", Title: "Mill slice", CreatedAt: t0, UpdatedAt: t0},
+	} {
+		if err := st.CreateSlice(ctx, sl); err != nil {
+			t.Fatalf("CreateSlice %s: %v", sl.ID, err)
+		}
+	}
+
+	events := []domain.RunEvent{
+		{SliceID: "PP-1", Harness: "codex", Phase: "red", Verdict: domain.VerdictRed, Amendments: 2, FootprintFindings: 1, Notes: "race", CreatedAt: t0.Add(1 * time.Minute)},
+		{SliceID: "PP-1", Harness: "codex", Phase: "green", Verdict: domain.VerdictGreen, Amendments: 0, FootprintFindings: 0, Notes: "ok", CreatedAt: t0.Add(2 * time.Minute)},
+		{SliceID: "ML-1", Harness: "claude-code", Phase: "verify", Verdict: domain.VerdictRed, Amendments: 1, FootprintFindings: 3, Notes: "lint", CreatedAt: t0.Add(3 * time.Minute)},
+	}
+	for _, ev := range events {
+		if _, err := st.RecordRun(ctx, ev); err != nil {
+			t.Fatalf("RecordRun: %v", err)
+		}
+	}
+
+	// Filter by repo + asc order
+	got, err := st.QueryRuns(ctx, domain.RunFilter{Repo: "autox-my/pypals", Order: "asc"})
+	if err != nil || len(got) != 2 || got[0].Verdict != domain.VerdictRed || got[1].Verdict != domain.VerdictGreen {
+		t.Fatalf("repo+asc: got (%+v, %v)", got, err)
+	}
+
+	// Watermark since (strictly after t0+1m) + asc order
+	wm := t0.Add(1 * time.Minute)
+	got, err = st.QueryRuns(ctx, domain.RunFilter{Since: &wm, Order: "asc"})
+	if err != nil || len(got) != 2 || got[0].SliceID != "PP-1" || got[1].SliceID != "ML-1" {
+		t.Fatalf("since+asc: got (%+v, %v)", got, err)
+	}
+
+	// Friction thresholds: min_amendments=1, min_footprint_findings=2
+	got, err = st.QueryRuns(ctx, domain.RunFilter{Verdict: domain.VerdictRed, MinAmendments: 1, MinFootprintFindings: 2})
+	if err != nil || len(got) != 1 || got[0].SliceID != "ML-1" {
+		t.Fatalf("friction filter: got (%+v, %v)", got, err)
+	}
+
+	// Pagination limit
+	got, err = st.QueryRuns(ctx, domain.RunFilter{Order: "desc", Limit: 2})
+	if err != nil || len(got) != 2 || got[0].SliceID != "ML-1" || got[1].SliceID != "PP-1" {
+		t.Fatalf("limit desc: got (%+v, %v)", got, err)
+	}
+}

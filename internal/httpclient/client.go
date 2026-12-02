@@ -116,12 +116,35 @@ func (c *Client) RecordRun(ctx context.Context, ev domain.RunEvent) (domain.RunE
 
 // ListRuns retrieves run events from the remote ledger.
 func (c *Client) ListRuns(ctx context.Context, sliceID string, limit int) ([]domain.RunEvent, error) {
+	return c.QueryRuns(ctx, domain.RunFilter{SliceID: sliceID, Limit: limit})
+}
+
+// QueryRuns retrieves filtered run events from the remote ledger.
+func (c *Client) QueryRuns(ctx context.Context, filter domain.RunFilter) ([]domain.RunEvent, error) {
 	q := url.Values{}
-	if strings.TrimSpace(sliceID) != "" {
-		q.Set("slice_id", sliceID)
+	if filter.Since != nil {
+		q.Set("since", filter.Since.UTC().Format(time.RFC3339Nano))
 	}
-	if limit > 0 {
-		q.Set("limit", strconv.Itoa(limit))
+	if strings.TrimSpace(filter.Repo) != "" {
+		q.Set("repo", strings.TrimSpace(filter.Repo))
+	}
+	if strings.TrimSpace(filter.SliceID) != "" {
+		q.Set("slice_id", strings.TrimSpace(filter.SliceID))
+	}
+	if strings.TrimSpace(string(filter.Verdict)) != "" {
+		q.Set("verdict", strings.TrimSpace(string(filter.Verdict)))
+	}
+	if filter.MinAmendments > 0 {
+		q.Set("min_amendments", strconv.Itoa(filter.MinAmendments))
+	}
+	if filter.MinFootprintFindings > 0 {
+		q.Set("min_footprint_findings", strconv.Itoa(filter.MinFootprintFindings))
+	}
+	if strings.TrimSpace(filter.Order) != "" {
+		q.Set("order", strings.TrimSpace(filter.Order))
+	}
+	if filter.Limit > 0 {
+		q.Set("limit", strconv.Itoa(filter.Limit))
 	}
 	p := "/runs"
 	if encoded := q.Encode(); encoded != "" {

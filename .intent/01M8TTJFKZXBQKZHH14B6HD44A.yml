@@ -1,0 +1,44 @@
+schema: intentgate.lock/1
+id: 01M8TTJFKZXBQKZHH14B6HD44A
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 850fcdb035dae95b709dcd6a3c9e0bbe3d9b0c0ea39da721bd45446ad82f9f91
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: domain.RunFilter validates and normalizes since, repo, slice_id, verdict, min_amendments, min_footprint_findings, order (asc/desc), and limit (default 100, max 500)
+    footprint:
+      - internal/domain/slice.go
+      - internal/domain/slice_test.go
+  - id: C2
+    text: store.QueryRuns executes filtered run-ledger queries with repo join, exact UTC since watermark comparison, deterministic ordering, and pagination cap
+    footprint:
+      - internal/store/sqlite.go
+      - internal/store/sqlite_test.go
+  - id: C3
+    text: httpapi GET /runs and GET /api/runs accept full RunFilter query params with 400 validation errors, and httpclient.QueryRuns forwards them
+    footprint:
+      - internal/httpapi/handler.go
+      - internal/httpapi/handler_test.go
+      - internal/httpclient/client.go
+      - internal/httpclient/client_test.go
+  - id: C4
+    text: mcp exposes read-only list_runs tool with JSON Schema enums and full RunFilter support
+    footprint:
+      - internal/mcp/server.go
+      - internal/mcp/tools.go
+      - internal/mcp/server_test.go
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T07:30:13Z"
+  method: cli-confirm
+  review_duration_ms: 12562
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:aa067b5c42a2c2fbdaf0713fefa59ec4c5188f4c8066dfd6e7dc73fda5696838

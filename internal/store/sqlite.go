@@ -247,7 +247,7 @@ func (s *Store) ListSlices(ctx context.Context, stateFilter string) ([]domain.Sl
 	var args []any
 	if strings.TrimSpace(stateFilter) != "" {
 		if !domain.ValidState(domain.SliceState(stateFilter)) {
-			return nil, fmt.Errorf("%w: unknown state %q", domain.ErrInvalidInput, stateFilter)
+			return nil, domain.UnknownStateError(domain.SliceState(stateFilter))
 		}
 		query += " WHERE state = ?"
 		args = append(args, stateFilter)
@@ -343,7 +343,7 @@ func validateSliceUpdate(next domain.SliceState, verdict domain.Verdict, risk do
 		return fmt.Errorf("%w: state or risk is required", domain.ErrInvalidInput)
 	}
 	if next != "" && !domain.ValidState(next) {
-		return fmt.Errorf("%w: unknown state %q", domain.ErrInvalidInput, next)
+		return domain.UnknownStateError(next)
 	}
 	if verdict != "" && !domain.ValidVerdict(verdict) {
 		return fmt.Errorf("%w: unknown verdict %q", domain.ErrInvalidInput, verdict)
@@ -370,7 +370,7 @@ func (s *Store) UpdateSliceState(ctx context.Context, id string, next domain.Sli
 		}
 		if next != "" {
 			if !domain.ValidTransition(sl.State, next) {
-				return fmt.Errorf("%w: %s -> %s", domain.ErrInvalidTransition, sl.State, next)
+				return domain.InvalidTransitionError(sl.State, next)
 			}
 			sl.State = next
 		}

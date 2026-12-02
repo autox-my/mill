@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -33,6 +34,42 @@ func TestValidStateAndTransition(t *testing.T) {
 		if got := ValidTransition(tc.from, tc.to); got != tc.want {
 			t.Errorf("ValidTransition(%q, %q) = %v, want %v", tc.from, tc.to, got, tc.want)
 		}
+	}
+}
+
+func TestStateErrorMessages(t *testing.T) {
+	states := ValidStates()
+	if len(states) != 8 {
+		t.Fatalf("ValidStates() len = %d, want 8", len(states))
+	}
+	allowed := AllowedTransitions(StateClaimed)
+	if len(allowed) != 4 {
+		t.Fatalf("AllowedTransitions(claimed) = %v, want 4 states", allowed)
+	}
+
+	unknownErr := UnknownStateError("bogus")
+	if !errors.Is(unknownErr, ErrInvalidInput) {
+		t.Fatalf("UnknownStateError want ErrInvalidInput, got %v", unknownErr)
+	}
+	for _, s := range states {
+		if !strings.Contains(unknownErr.Error(), string(s)) {
+			t.Errorf("UnknownStateError %q missing valid state %q", unknownErr.Error(), s)
+		}
+	}
+
+	transErr := InvalidTransitionError(StateClaimed, StateMerged)
+	if !errors.Is(transErr, ErrInvalidTransition) {
+		t.Fatalf("InvalidTransitionError want ErrInvalidTransition, got %v", transErr)
+	}
+	for _, want := range []string{"claimed -> merged", "allowed from claimed", "red", "green", "in_review", "spec"} {
+		if !strings.Contains(transErr.Error(), want) {
+			t.Errorf("InvalidTransitionError %q missing %q", transErr.Error(), want)
+		}
+	}
+
+	termErr := InvalidTransitionError(StateMerged, StateClaimed)
+	if !strings.Contains(termErr.Error(), "terminal") {
+		t.Errorf("terminal InvalidTransitionError %q missing terminal hint", termErr.Error())
 	}
 }
 

@@ -1,0 +1,36 @@
+schema: intentgate.lock/1
+id: 01M8T6T3PTAV656HQW5ZHGYWXJ
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 6071863ecaa03c9015a831d051a86e7ee492dc06f9691c118a6bf1a7dabdee62
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: internal/domain exposes ValidStates, AllowedTransitions, UnknownStateError, and InvalidTransitionError listing valid states and allowed next transitions
+    footprint:
+      - internal/domain/slice.go
+      - internal/domain/slice_test.go
+  - id: C2
+    text: internal/store uses domain.UnknownStateError and domain.InvalidTransitionError in ListSlices and UpdateSliceState
+    footprint:
+      - internal/store/sqlite.go
+      - internal/store/sqlite_test.go
+  - id: C3
+    text: internal/mcp includes enum of all valid states on update_slice and list_slices inputSchema and surfaces actionable transition and unknown-state errors
+    footprint:
+      - internal/mcp/tools.go
+      - internal/mcp/server_test.go
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T01:44:52Z"
+  method: cli-confirm
+  review_duration_ms: 14130
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:913b698f2145b3b14af59a37992c9c0074dbb2e70f271e928026cdbe461bacda

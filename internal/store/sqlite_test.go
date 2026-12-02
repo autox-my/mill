@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -159,8 +160,21 @@ func TestStore_UpdateSliceStateValidation(t *testing.T) {
 	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 	// Cannot jump directly from spec to merged.
-	if _, err := st.UpdateSliceState(context.Background(), "S-04", domain.StateMerged, domain.VerdictGreen, "", now); !errors.Is(err, domain.ErrInvalidTransition) {
+	_, err := st.UpdateSliceState(context.Background(), "S-04", domain.StateMerged, domain.VerdictGreen, "", now)
+	if !errors.Is(err, domain.ErrInvalidTransition) {
 		t.Fatalf("spec->merged got %v, want ErrInvalidTransition", err)
+	}
+	if !strings.Contains(err.Error(), "locked") || !strings.Contains(err.Error(), "claimed") {
+		t.Fatalf("spec->merged error %q should list allowed next states (locked, claimed)", err.Error())
+	}
+
+	// Unknown state error must list valid SliceState values.
+	_, err = st.UpdateSliceState(context.Background(), "S-04", domain.SliceState("bogus"), "", "", now)
+	if !errors.Is(err, domain.ErrInvalidInput) || !strings.Contains(err.Error(), "ready_for_human") {
+		t.Fatalf("unknown state error %q should wrap ErrInvalidInput and list valid states", err)
+	}
+	if _, err = st.ListSlices(context.Background(), "bogus"); !errors.Is(err, domain.ErrInvalidInput) || !strings.Contains(err.Error(), "ready_for_human") {
+		t.Fatalf("ListSlices unknown state error %q should list valid states", err)
 	}
 
 	if _, err := st.ClaimSlice(context.Background(), "S-04", "antigravity@mac", 30*time.Minute, now); err != nil {

@@ -35,6 +35,18 @@ type callToolResult struct {
 }
 
 func (s *Server) buildTools() []toolDef {
+	validStates := sliceStateNames()
+	validVerdicts := []string{
+		string(domain.VerdictPending),
+		string(domain.VerdictGreen),
+		string(domain.VerdictRed),
+		string(domain.VerdictUndecidable),
+	}
+	validRisks := []string{
+		string(domain.RiskLow),
+		string(domain.RiskMedium),
+		string(domain.RiskHigh),
+	}
 	return []toolDef{
 		{
 			Name:        "create_slice",
@@ -53,7 +65,7 @@ func (s *Server) buildTools() []toolDef {
 			Name:        "list_slices",
 			Description: "List work slices on the mill board, optionally filtered by state.",
 			InputSchema: objectSchema(map[string]any{
-				"state": stringProp("Optional slice state filter"),
+				"state": enumStringProp("Optional slice state filter", validStates),
 			}, nil),
 			call: s.callListSlices,
 		},
@@ -82,9 +94,9 @@ func (s *Server) buildTools() []toolDef {
 			Description: "Transition a slice to a new lifecycle state and optionally record a verdict or merge risk.",
 			InputSchema: objectSchema(map[string]any{
 				"slice_id": stringProp("Slice identifier"),
-				"state":    stringProp("Optional target slice state"),
-				"verdict":  stringProp("Optional verdict (pending, GREEN, RED, UNDECIDABLE)"),
-				"risk":     stringProp("Optional merge risk (low, medium, high); clamped to deterministic floor"),
+				"state":    enumStringProp("Optional target slice state", validStates),
+				"verdict":  enumStringProp("Optional verdict", validVerdicts),
+				"risk":     enumStringProp("Optional merge risk; clamped to deterministic floor", validRisks),
 			}, []string{"slice_id"}),
 			call: s.callUpdateSlice,
 		},
@@ -96,7 +108,7 @@ func (s *Server) buildTools() []toolDef {
 				"harness":            stringProp("Harness name"),
 				"model":              stringProp("Optional model identifier"),
 				"phase":              stringProp("Execution phase"),
-				"verdict":            stringProp("Run verdict (pending, GREEN, RED, UNDECIDABLE)"),
+				"verdict":            enumStringProp("Run verdict", validVerdicts),
 				"duration_sec":       intProp("Run duration in seconds"),
 				"tokens_in":          intProp("Optional input tokens consumed"),
 				"tokens_out":         intProp("Optional output tokens generated"),
@@ -353,6 +365,19 @@ func objectSchema(props map[string]any, required []string) map[string]any {
 
 func stringProp(desc string) map[string]any {
 	return map[string]any{"type": "string", "description": desc}
+}
+
+func enumStringProp(desc string, values []string) map[string]any {
+	return map[string]any{"type": "string", "description": desc, "enum": values}
+}
+
+func sliceStateNames() []string {
+	states := domain.ValidStates()
+	out := make([]string, len(states))
+	for i, s := range states {
+		out[i] = string(s)
+	}
+	return out
 }
 
 func intProp(desc string) map[string]any {

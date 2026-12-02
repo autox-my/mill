@@ -433,3 +433,52 @@ func TestMCP_AppResourceBoard(t *testing.T) {
 		t.Fatalf("expected -32602 for invalid params, got %+v", resps[5].Error)
 	}
 }
+
+func TestMCP_UpdateSliceSchemaAndErrors(t *testing.T) {
+	st := openTestStore(t)
+	seedSlice(t, st, "S-ERR-1")
+	srv := mcp.NewServer(st)
+
+	resps := runRPC(t, srv,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"claim_slice","arguments":{"slice_id":"S-ERR-1","owner":"agent@host"}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"update_slice","arguments":{"slice_id":"S-ERR-1","state":"merged"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"update_slice","arguments":{"slice_id":"S-ERR-1","state":"bogus"}}}`,
+	)
+
+	var listRes struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			InputSchema struct {
+				Properties map[string]struct {
+					Enum []string `json:"enum"`
+				} `json:"properties"`
+			} `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(resps[0].Result, &listRes); err != nil {
+		t.Fatalf("unmarshal tools/list: %v", err)
+	}
+
+	found := map[string][]string{}
+	for _, tool := range listRes.Tools {
+		if prop, ok := tool.InputSchema.Properties["state"]; ok {
+			found[tool.Name] = prop.Enum
+		}
+	}
+	for _, name := range []string{"update_slice", "list_slices"} {
+		if len(found[name]) != 8 {
+			t.Errorf("%s state enum = %v, want 8 valid SliceState values", name, found[name])
+		}
+	}
+
+	r3 := decodeToolResult(t, resps[2])
+	if !r3.IsError || !strings.Contains(r3.Content[0].Text, "allowed from claimed") || !strings.Contains(r3.Content[0].Text, "in_review") {
+		t.Errorf("claimed->merged MCP error = %q, want allowed next states", r3.Content[0].Text)
+	}
+
+	r4 := decodeToolResult(t, resps[3])
+	if !r4.IsError || !strings.Contains(r4.Content[0].Text, "ready_for_human") {
+		t.Errorf("unknown state MCP error = %q, want valid states list", r4.Content[0].Text)
+	}
+}

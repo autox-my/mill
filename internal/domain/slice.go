@@ -153,6 +153,53 @@ func ValidState(s SliceState) bool {
 	return ok
 }
 
+// ValidStates returns all recognized slice lifecycle states in canonical order.
+func ValidStates() []SliceState {
+	return []SliceState{
+		StateSpec,
+		StateLocked,
+		StateClaimed,
+		StateRed,
+		StateGreen,
+		StateInReview,
+		StateReadyForHuman,
+		StateMerged,
+	}
+}
+
+// AllowedTransitions returns a copy of the permitted next states from `from`.
+func AllowedTransitions(from SliceState) []SliceState {
+	nexts := allowedTransitions[from]
+	if len(nexts) == 0 {
+		return nil
+	}
+	out := make([]SliceState, len(nexts))
+	copy(out, nexts)
+	return out
+}
+
+// UnknownStateError returns an ErrInvalidInput error listing all valid slice states.
+func UnknownStateError(s SliceState) error {
+	return fmt.Errorf("%w: unknown state %q (valid: %s)", ErrInvalidInput, s, joinStates(ValidStates()))
+}
+
+// InvalidTransitionError returns an ErrInvalidTransition error naming allowed next states from `from`.
+func InvalidTransitionError(from, to SliceState) error {
+	nexts := AllowedTransitions(from)
+	if len(nexts) == 0 {
+		return fmt.Errorf("%w: %s -> %s (allowed from %s: none, terminal state)", ErrInvalidTransition, from, to, from)
+	}
+	return fmt.Errorf("%w: %s -> %s (allowed from %s: %s)", ErrInvalidTransition, from, to, from, joinStates(nexts))
+}
+
+func joinStates(states []SliceState) string {
+	parts := make([]string, len(states))
+	for i, s := range states {
+		parts[i] = string(s)
+	}
+	return strings.Join(parts, ", ")
+}
+
 // ValidTransition reports whether moving from `from` to `to` is permitted.
 func ValidTransition(from, to SliceState) bool {
 	nexts, ok := allowedTransitions[from]
@@ -239,7 +286,7 @@ func ValidateSliceCreate(s Slice) error {
 		return fmt.Errorf("%w: title is required", ErrInvalidInput)
 	}
 	if s.State != "" && !ValidState(s.State) {
-		return fmt.Errorf("%w: unknown state %q", ErrInvalidInput, s.State)
+		return UnknownStateError(s.State)
 	}
 	if s.LastVerdict != "" && !ValidVerdict(s.LastVerdict) {
 		return fmt.Errorf("%w: unknown verdict %q", ErrInvalidInput, s.LastVerdict)

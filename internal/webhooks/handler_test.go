@@ -190,3 +190,44 @@ func TestForgejoActions_WorkflowRunAndStatusEvents(t *testing.T) {
 		t.Fatalf("expected S-19 last_verdict RED, got %s", sl19.LastVerdict)
 	}
 }
+
+func TestForgejoPush_DefaultBranchAutoMergesSlices(t *testing.T) {
+	st, _, h := newTestEnv(t)
+	ctx := context.Background()
+
+	if err := st.CreateSlice(ctx, domain.Slice{
+		ID:    "S-06",
+		Repo:  "autox-my/mill",
+		Title: "Push-merged slice",
+		State: domain.StateClaimed,
+	}); err != nil {
+		t.Fatalf("CreateSlice S-06: %v", err)
+	}
+
+	// Push to a feature branch must be ignored (not merged).
+	featPush := []byte(`{
+		"ref": "refs/heads/feature/s-06-ui",
+		"commits": [{"message": "feat(webui): S-06 work in progress"}],
+		"repository": {"default_branch": "main"}
+	}`)
+	recFeat := postForgejo(t, h, "push", "deliv-push-feat-1", featPush)
+	if recFeat.Code != http.StatusOK || !strings.Contains(recFeat.Body.String(), `"ignored"`) {
+		t.Fatalf("feature push got %d %s, want ignored", recFeat.Code, recFeat.Body.String())
+	}
+
+	// Push to refs/heads/main referencing S-06 advances it to merged.
+	mainPush := []byte(`{
+		"ref": "refs/heads/main",
+		"head_commit": {"message": "feat(webui): S-06 anti-slop redesign"},
+		"commits": [{"message": "feat(webui): S-06 anti-slop redesign"}],
+		"repository": {"default_branch": "main"}
+	}`)
+	recMain := postForgejo(t, h, "push", "deliv-push-main-1", mainPush)
+	if recMain.Code != http.StatusOK || !strings.Contains(recMain.Body.String(), `"merged"`) || !strings.Contains(recMain.Body.String(), `"S-06"`) {
+		t.Fatalf("main push got %d %s, want merged S-06", recMain.Code, recMain.Body.String())
+	}
+	sl, err := st.GetSlice(ctx, "S-06")
+	if err != nil || sl.State != domain.StateMerged || sl.LastVerdict != domain.VerdictGreen {
+		t.Fatalf("expected S-06 merged GREEN, got err=%v sl=%+v", err, sl)
+	}
+}

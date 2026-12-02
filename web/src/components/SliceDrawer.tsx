@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Check, Clock, Copy, FileCheck2, FolderGit2, GitBranch, Link2, Lock, Terminal, X } from "lucide-react";
 import type { RunEvent, Slice } from "@/types/mill";
 import { apiFetch } from "@/lib/api";
 import { formatDuration, formatLease, formatRunTime, formatState, plural } from "@/lib/format";
@@ -103,8 +104,8 @@ export function SliceDrawer({
                 </SheetDescription>
               </div>
               <SheetClose asChild>
-                <Button variant="ghost" size="sm" aria-label="Close details" className="shrink-0">
-                  Close
+                <Button variant="ghost" size="icon" aria-label="Close details" title="Close (Esc)" className="shrink-0">
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </SheetClose>
             </div>
@@ -120,7 +121,7 @@ export function SliceDrawer({
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <VerdictBadge verdict={slice.last_verdict} />
-                  <RiskBadge risk={risk} />
+                  {(risk === "medium" || risk === "high") && <RiskBadge risk={risk} />}
                   <span className="font-mono text-[12px] text-[var(--muted)]">{formatState(slice.state)}</span>
                 </div>
                 <span
@@ -136,36 +137,58 @@ export function SliceDrawer({
                   {slice.block_reason
                     ? `Blocked: ${slice.block_reason}`
                     : isHighRisk
-                      ? "High merge risk — review diff and run check.sh in Git before ratifying."
-                      : isReady
-                        ? "Ready for human ratification in Git."
-                        : lease?.text}
+                      ? "High merge risk — review diff & run check.sh in Git"
+                      : lease?.text}
                 </span>
               </div>
 
-              {/* Metadata (flat hairline grid, no nested box) */}
-              <dl className="m-0 grid min-w-0 grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-[var(--border)] pb-4 text-[13px]">
-                <dt className="text-[var(--muted)]">Repository</dt>
+              {/* Metadata (icon-led, hide empty rows) */}
+              <dl className="m-0 grid min-w-0 grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-[var(--border)] pb-4 text-[13px]">
+                <dt className="inline-flex items-center gap-1.5 text-[var(--muted)]">
+                  <FolderGit2 className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                  <span>Repository</span>
+                </dt>
                 <dd className="m-0 min-w-0 break-words font-mono">{slice.repo}</dd>
-                <dt className="text-[var(--muted)]">Branch</dt>
-                <dd className="m-0 flex min-w-0 flex-wrap items-center justify-between gap-2 break-words font-mono">
-                  <span className="min-w-0 break-all">{slice.branch || "—"}</span>
-                  {hasBranch && (
-                    <InlineCopyButton
-                      copyText={slice.branch!}
-                      label="Copy"
-                      ariaLabel={`Copy branch ${slice.branch}`}
-                      onAnnounce={onAnnounce}
-                    />
-                  )}
-                </dd>
-                <dt className="text-[var(--muted)]">Intent lock</dt>
-                <dd className="m-0 min-w-0 break-all font-mono">{slice.intent_lock || "—"}</dd>
-                <dt className="text-[var(--muted)]">Claims</dt>
-                <dd className="m-0 min-w-0 break-words font-mono">{(slice.claims ?? []).join(", ") || "—"}</dd>
+                {hasBranch && (
+                  <>
+                    <dt className="inline-flex items-center gap-1.5 text-[var(--muted)]">
+                      <GitBranch className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                      <span>Branch</span>
+                    </dt>
+                    <dd className="m-0 flex min-w-0 flex-wrap items-center justify-between gap-2 break-words font-mono">
+                      <span className="min-w-0 break-all">{slice.branch}</span>
+                      <InlineCopyButton
+                        copyText={slice.branch!}
+                        ariaLabel={`Copy branch ${slice.branch}`}
+                        onAnnounce={onAnnounce}
+                      />
+                    </dd>
+                  </>
+                )}
+                {slice.intent_lock && (
+                  <>
+                    <dt className="inline-flex items-center gap-1.5 text-[var(--muted)]">
+                      <Lock className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                      <span>Intent lock</span>
+                    </dt>
+                    <dd className="m-0 min-w-0 break-all font-mono">{slice.intent_lock}</dd>
+                  </>
+                )}
+                {(slice.claims?.length ?? 0) > 0 && (
+                  <>
+                    <dt className="inline-flex items-center gap-1.5 text-[var(--muted)]">
+                      <FileCheck2 className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                      <span>Claims</span>
+                    </dt>
+                    <dd className="m-0 min-w-0 break-words font-mono">{(slice.claims ?? []).join(", ")}</dd>
+                  </>
+                )}
                 {(slice.needs?.length ?? 0) > 0 && (
                   <>
-                    <dt className="text-[var(--muted)]">Needs</dt>
+                    <dt className="inline-flex items-center gap-1.5 text-[var(--muted)]">
+                      <Link2 className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                      <span>Needs</span>
+                    </dt>
                     <dd className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 font-mono">
                       {(slice.needs ?? []).map((depId) => {
                         const dep = sliceMap.get(depId);
@@ -193,7 +216,10 @@ export function SliceDrawer({
                     </dd>
                   </>
                 )}
-                <dt className="text-[var(--muted)]">Lease</dt>
+                <dt className="inline-flex items-center gap-1.5 text-[var(--muted)]">
+                  <Clock className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                  <span>Lease</span>
+                </dt>
                 <dd className="m-0 min-w-0 break-words font-mono">
                   {lease?.text} (attempt {slice.attempt})
                 </dd>
@@ -201,28 +227,28 @@ export function SliceDrawer({
 
               {/* Unified Git & CLI command bench */}
               <div className="grid min-w-0 grid-cols-1 gap-2" aria-label="Git and CLI commands">
-                <CommandRow
-                  code={checkoutCmd}
-                  copyText={hasBranch ? checkoutCmd : ""}
-                  label={isReady ? "Copy review" : "Copy checkout"}
-                  primary={hasBranch}
-                  disabled={!hasBranch}
-                  disabledTitle="No branch recorded for this slice"
-                  onAnnounce={onAnnounce}
-                />
+                {hasBranch && (
+                  <CommandRow
+                    title={isReady ? "Review & run check.sh" : "Checkout branch"}
+                    code={checkoutCmd}
+                    copyText={checkoutCmd}
+                    primary
+                    onAnnounce={onAnnounce}
+                  />
+                )}
                 {!isReady && (
                   <CommandRow
+                    title="Verify locally"
                     code="./scripts/check.sh"
                     copyText="./scripts/check.sh"
-                    label="Copy check.sh"
                     onAnnounce={onAnnounce}
                   />
                 )}
                 {!isMerged && (
                   <CommandRow
+                    title="Claim lease"
                     code={claimCmd}
                     copyText={claimCmd}
-                    label="Copy claim"
                     primary={!hasBranch}
                     onAnnounce={onAnnounce}
                   />
@@ -284,23 +310,25 @@ export function SliceDrawer({
                               <VerdictBadge verdict={r.verdict} />
                             </div>
                           </div>
-                          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[12px] text-[var(--muted)]">
-                            <span className="font-mono">{formatDuration(r.duration_sec)}</span>
-                            {r.model && <span className="font-mono">{r.model}</span>}
-                            {r.amendments > 0 && (
-                              <span className="text-[var(--amber)]">
-                                {plural(r.amendments, "amendment", "amendments")}
-                              </span>
-                            )}
-                            {r.footprint_findings > 0 && (
-                              <span className="text-[var(--red)]">
-                                {plural(r.footprint_findings, "finding", "findings")}
-                              </span>
-                            )}
-                            {r.req_diff_direction && (
-                              <span className="font-mono">req diff: {r.req_diff_direction}</span>
-                            )}
-                          </div>
+                          {(r.duration_sec > 0 || r.model || r.amendments > 0 || r.footprint_findings > 0 || r.req_diff_direction) && (
+                            <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[12px] text-[var(--muted)]">
+                              {r.duration_sec > 0 && <span className="font-mono">{formatDuration(r.duration_sec)}</span>}
+                              {r.model && <span className="font-mono">{r.model}</span>}
+                              {r.amendments > 0 && (
+                                <span className="text-[var(--amber)]">
+                                  {plural(r.amendments, "amendment", "amendments")}
+                                </span>
+                              )}
+                              {r.footprint_findings > 0 && (
+                                <span className="text-[var(--red)]">
+                                  {plural(r.footprint_findings, "finding", "findings")}
+                                </span>
+                              )}
+                              {r.req_diff_direction && (
+                                <span className="font-mono">req diff: {r.req_diff_direction}</span>
+                              )}
+                            </div>
+                          )}
                           {r.notes && (
                             <div className="min-w-0 break-words [overflow-wrap:anywhere] text-[13px]">
                               {r.notes}
@@ -347,87 +375,79 @@ export function SliceDrawer({
 
 function InlineCopyButton({
   copyText,
-  label,
   ariaLabel,
   onAnnounce,
 }: {
   copyText: string;
-  label: string;
   ariaLabel: string;
   onAnnounce: (msg: string) => void;
 }) {
-  const [btnLabel, setBtnLabel] = useState(label);
+  const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    setBtnLabel(label);
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
-  }, [label]);
+  }, []);
 
   const handleCopy = async () => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("unavailable");
       await navigator.clipboard.writeText(copyText);
-      setBtnLabel("Copied");
+      setCopied(true);
       onAnnounce(`${ariaLabel}: Copied`);
     } catch {
-      setBtnLabel("Copy failed");
       onAnnounce(`${ariaLabel}: Copy failed`);
     }
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => setBtnLabel(label), 1400);
+    timerRef.current = window.setTimeout(() => setCopied(false), 1400);
   };
 
   return (
     <Button
       variant="ghost"
-      size="sm"
+      size="icon"
       aria-label={ariaLabel}
+      title={copied ? "Copied" : ariaLabel}
       onClick={handleCopy}
-      className="h-6 shrink-0 px-2 text-[12px]"
+      className="h-6 w-6 shrink-0"
     >
-      {btnLabel}
+      {copied ? <Check className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
     </Button>
   );
 }
 
 function CommandRow({
+  title,
   code,
   copyText,
-  label,
   primary = false,
-  disabled = false,
-  disabledTitle,
   onAnnounce,
 }: {
+  title: string;
   code: string;
   copyText: string;
-  label: string;
   primary?: boolean;
-  disabled?: boolean;
-  disabledTitle?: string;
   onAnnounce: (msg: string) => void;
 }) {
-  const [btnLabel, setBtnLabel] = useState(label);
+  const [copied, setCopied] = useState(false);
   const codeRef = useRef<HTMLElement>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    setBtnLabel(label);
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
-  }, [label]);
+  }, []);
 
   const handleCopy = async () => {
-    if (disabled || !copyText) return;
+    if (!copyText) return;
     try {
       if (!navigator.clipboard?.writeText) throw new Error("unavailable");
       await navigator.clipboard.writeText(copyText);
-      setBtnLabel("Copied");
-      onAnnounce(`${label}: Copied`);
+      setCopied(true);
+      onAnnounce(`${title}: Copied`);
     } catch {
       if (codeRef.current) {
         const range = document.createRange();
@@ -436,30 +456,35 @@ function CommandRow({
         sel?.removeAllRanges();
         sel?.addRange(range);
       }
-      setBtnLabel("Select & copy");
-      onAnnounce(`${label}: Clipboard unavailable, command selected`);
+      onAnnounce(`${title}: Clipboard unavailable, command selected`);
     }
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => setBtnLabel(label), 1400);
+    timerRef.current = window.setTimeout(() => setCopied(false), 1400);
   };
 
   return (
-    <div className="flex min-w-0 items-center justify-between gap-2.5 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5">
-      <code
-        ref={codeRef}
-        className="min-w-0 flex-1 overflow-x-auto font-mono text-[12px] whitespace-nowrap text-[var(--ink)]"
-      >
-        {code}
-      </code>
+    <div className="flex min-w-0 items-center justify-between gap-3 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <div className="text-[12px] font-medium text-[var(--ink)]">{title}</div>
+          <code
+            ref={codeRef}
+            title={code}
+            className="block truncate font-mono text-[11.5px] text-[var(--muted)]"
+          >
+            {code}
+          </code>
+        </div>
+      </div>
       <Button
         variant={primary ? "primary" : "ghost"}
         size="sm"
-        disabled={disabled}
-        title={disabled ? disabledTitle : undefined}
         onClick={handleCopy}
         className="shrink-0"
       >
-        {btnLabel}
+        {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+        <span>{copied ? "Copied" : "Copy"}</span>
       </Button>
     </div>
   );

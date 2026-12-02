@@ -1,0 +1,34 @@
+schema: intentgate.lock/1
+id: 01M8VRZGXSQ8X3N1ABFS1KRG0T
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 5c2bf36b4cf50a2e3b1f7461fc601f41cf8f59a40f4f2fb88ba37824e54e3115
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: Forgejo/GitHub push webhooks to default branch (main/master) extract slice IDs from commit messages and advance matching slices to merged
+    footprint:
+      - internal/webhooks/handler.go
+      - internal/webhooks/handler_test.go
+  - id: C2
+    text: UI replaces placeholder green square with geometric mill SVG mark, adds icons and visual hierarchy across App/Board/SliceDrawer, removes empty dashes and truncated command strings, and rebuilds dist bundle
+    footprint:
+      - web/src/App.tsx
+      - web/src/components/BoardView.tsx
+      - web/src/components/SliceDrawer.tsx
+      - web/src/components/HelpPopover.tsx
+      - internal/webui/dist/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T16:21:38Z"
+  method: cli-confirm
+  review_duration_ms: 24023
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:80b5248387d43e6234d1cfed33c23cd78419abc89a42966f7624ba047a79b71e

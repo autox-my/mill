@@ -261,6 +261,10 @@ func (s *server) handleForgejoEvent(w http.ResponseWriter, r *http.Request, env 
 		s.handleForgejoCI(w, r, env)
 		return
 	}
+	if env.EventType == "push" {
+		s.handleForgejoPush(w, r, env)
+		return
+	}
 	if env.EventType != "pull_request" {
 		writeJSON(w, http.StatusOK, map[string]string{
 			"status":      "ignored",
@@ -550,12 +554,109 @@ func (s *server) handleForgejoCIUnmatchedFailure(w http.ResponseWriter, r *http.
 	})
 }
 
+type forgejoPushPayload struct {
+	Ref        string `json:"ref"`
+	HeadCommit struct {
+		Message string `json:"message"`
+	} `json:"head_commit"`
+	Commits []struct {
+		Message string `json:"message"`
+	} `json:"commits"`
+	Repository struct {
+		DefaultBranch string `json:"default_branch"`
+	} `json:"repository"`
+}
+
+func isDefaultBranchRef(ref, defaultBranch string) bool {
+	r := strings.TrimSpace(ref)
+	if r == "refs/heads/main" || r == "refs/heads/master" {
+		return true
+	}
+	db := strings.TrimSpace(defaultBranch)
+	return db != "" && r == "refs/heads/"+db
+}
+
+func (s *server) handleForgejoPush(w http.ResponseWriter, r *http.Request, env UntrustedEnvelope) {
+	var payload forgejoPushPayload
+	if err := json.Unmarshal(env.RawPayload, &payload); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid push payload"})
+		return
+	}
+	if !isDefaultBranchRef(payload.Ref, payload.Repository.DefaultBranch) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ignored", "delivery_id": env.DeliveryID})
+		return
+	}
+
+	seen := make(map[string]bool)
+	var mergedIDs []string
+	messages := make([]string, 0, len(payload.Commits)+1)
+	if msg := strings.TrimSpace(payload.HeadCommit.Message); msg != "" {
+		messages = append(messages, msg)
+	}
+	for _, c := range payload.Commits {
+		if msg := strings.TrimSpace(c.Message); msg != "" {
+			messages = append(messages, msg)
+		}
+	}
+	for _, msg := range messages {
+		sliceID := ingest.ResolveSliceID("", msg)
+		if sliceID == "" || seen[sliceID] {
+			continue
+		}
+		seen[sliceID] = true
+		merged, err := s.advanceSliceToMerged(r.Context(), sliceID, env.ReceivedAt)
+		if err == nil && merged {
+			mergedIDs = append(mergedIDs, sliceID)
+		}
+	}
+	if len(mergedIDs) == 0 {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ignored", "delivery_id": env.DeliveryID})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":      "merged",
+		"delivery_id": env.DeliveryID,
+		"slice_ids":   mergedIDs,
+	})
+}
+
+func (s *server) advanceSliceToMerged(ctx context.Context, sliceID string, now time.Time) (bool, error) {
+	sl, err := s.store.GetSlice(ctx, sliceID)
+	if err != nil {
+		return false, err
+	}
+	if sl.State == domain.StateMerged {
+		return false, nil
+	}
+	var path []domain.SliceState
+	switch sl.State {
+	case domain.StateSpec, domain.StateLocked:
+		path = []domain.SliceState{domain.StateClaimed, domain.StateGreen, domain.StateMerged}
+	case domain.StateClaimed, domain.StateRed:
+		path = []domain.SliceState{domain.StateGreen, domain.StateMerged}
+	case domain.StateGreen, domain.StateInReview, domain.StateReadyForHuman:
+		path = []domain.SliceState{domain.StateMerged}
+	default:
+		return false, domain.InvalidTransitionError(sl.State, domain.StateMerged)
+	}
+	for _, st := range path {
+		verdict := domain.Verdict("")
+		if st == domain.StateGreen || st == domain.StateMerged {
+			verdict = domain.VerdictGreen
+		}
+		if _, err := s.store.UpdateSliceState(ctx, sliceID, st, verdict, "", now); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 func (s *server) handleForgejoMerged(w http.ResponseWriter, r *http.Request, env UntrustedEnvelope, sliceID string) {
 	if sliceID == "" {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ignored", "delivery_id": env.DeliveryID})
 		return
 	}
-	_, err := s.store.UpdateSliceState(r.Context(), sliceID, domain.StateMerged, domain.VerdictGreen, "", env.ReceivedAt)
+	merged, err := s.advanceSliceToMerged(r.Context(), sliceID, env.ReceivedAt)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalidTransition) {
 			writeJSON(w, http.StatusOK, map[string]string{
@@ -567,6 +668,15 @@ func (s *server) handleForgejoMerged(w http.ResponseWriter, r *http.Request, env
 			return
 		}
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "update slice state failed"})
+		return
+	}
+	if !merged {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"status":      "ignored",
+			"delivery_id": env.DeliveryID,
+			"slice_id":    sliceID,
+			"reason":      "already merged",
+		})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{

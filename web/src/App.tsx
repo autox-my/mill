@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Moon, RefreshCw, Sun } from "lucide-react";
+import { Columns3, Flame, Moon, RefreshCw, ScrollText, Sun, User } from "lucide-react";
 import type { ObserverReport, QuickFilter, RunEvent, SessionInfo, Slice, StatsSummary, ViewTab } from "@/types/mill";
 import { ApiError, apiFetch, fetchAllDashboardData } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -14,10 +14,10 @@ import { cn } from "@/lib/utils";
 type AuthPhase = "booting" | "boot_error" | "login" | "ready";
 type ThemeMode = "light" | "dark";
 
-const TABS: { id: ViewTab; label: string }[] = [
-  { id: "board", label: "Board" },
-  { id: "ledger", label: "Ledger" },
-  { id: "hotspots", label: "Hotspots" },
+const TABS: { id: ViewTab; label: string; icon: typeof Columns3 }[] = [
+  { id: "board", label: "Board", icon: Columns3 },
+  { id: "ledger", label: "Ledger", icon: ScrollText },
+  { id: "hotspots", label: "Hotspots", icon: Flame },
 ];
 
 function getInitialTheme(): ThemeMode {
@@ -424,10 +424,18 @@ export function App() {
             <div className="mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6">
               <div className="flex h-full items-center gap-6">
                 <h1 className="m-0 flex items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                  <span
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    fill="none"
                     aria-hidden="true"
-                    className="inline-block h-2.5 w-2.5 rounded-[2px] bg-[var(--accent)]"
-                  />
+                    className="shrink-0"
+                  >
+                    <rect x="1.5" y="7" width="3" height="7.5" rx="0.75" fill="currentColor" opacity="0.45" />
+                    <rect x="6.5" y="4.5" width="3" height="10" rx="0.75" fill="currentColor" opacity="0.75" />
+                    <rect x="11.5" y="1.5" width="3" height="13" rx="0.75" fill="var(--accent)" />
+                  </svg>
                   <span>mill</span>
                 </h1>
 
@@ -438,6 +446,7 @@ export function App() {
                 >
                   {TABS.map((tab, idx) => {
                     const active = view === tab.id;
+                    const Icon = tab.icon;
                     return (
                       <button
                         key={tab.id}
@@ -450,13 +459,14 @@ export function App() {
                         onClick={() => setView(tab.id)}
                         onKeyDown={(e) => handleTabKeyDown(e, idx)}
                         className={cn(
-                          "relative flex cursor-pointer items-center px-2.5 text-[13px] font-medium transition-colors",
+                          "relative flex cursor-pointer items-center gap-1.5 px-2.5 text-[13px] font-medium transition-colors",
                           active
                             ? "text-[var(--ink)] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]"
                             : "text-[var(--muted)] hover:text-[var(--ink)]"
                         )}
                       >
-                        {tab.label}
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{tab.label}</span>
                       </button>
                     );
                   })}
@@ -511,20 +521,21 @@ export function App() {
 
                 <Button
                   variant="ghost"
-                  size="sm"
-                  title="Toggle color theme"
+                  size="icon"
+                  aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+                  title={`Theme: ${theme === "dark" ? "Dark" : "Light"}`}
                   onClick={toggleTheme}
                 >
-                  {theme === "dark" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-                  <span className="hidden sm:inline">{theme === "dark" ? "Dark" : "Light"}</span>
+                  {theme === "dark" ? <Moon className="h-3.5 w-3.5" aria-hidden="true" /> : <Sun className="h-3.5 w-3.5" aria-hidden="true" />}
                 </Button>
 
                 {!isSnapshot && authMethod === "tailscale" && authUser && (
                   <span
-                    title="Authenticated via Tailscale"
-                    className="hidden font-mono text-[12px] text-[var(--muted)] md:inline"
+                    title={`Tailscale: ${authUser}`}
+                    className="hidden items-center gap-1.5 font-mono text-[12px] text-[var(--muted)] md:inline-flex"
                   >
-                    {authUser}
+                    <User className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{authUser.split("@")[0]}</span>
                   </span>
                 )}
 

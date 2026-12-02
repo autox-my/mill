@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as Collapsible from "@radix-ui/react-collapsible";
-import { ChevronRight } from "lucide-react";
+import { AlertTriangle, ChevronRight, CircleDot, Clock, FolderGit2, Link2, ShieldCheck, UserCheck } from "lucide-react";
 import type { QuickFilter, Slice, SliceState } from "@/types/mill";
 import { formatLease, formatState, isLeaseExpired, plural, riskRank, urgencyRank } from "@/lib/format";
 import { RiskBadge, VerdictBadge } from "@/components/ui/badge";
@@ -12,12 +12,13 @@ interface LaneDef {
   title: string;
   states: SliceState[];
   highlight?: boolean;
+  icon?: typeof CircleDot;
 }
 
 const PRIMARY_LANES: LaneDef[] = [
-  { key: "progress", title: "In progress", states: ["claimed", "red"] },
-  { key: "verify", title: "Verify & review", states: ["green", "in_review"] },
-  { key: "human", title: "Ready for human", states: ["ready_for_human"], highlight: true },
+  { key: "progress", title: "In progress", states: ["claimed", "red"], icon: CircleDot },
+  { key: "verify", title: "Verify & review", states: ["green", "in_review"], icon: ShieldCheck },
+  { key: "human", title: "Ready for human", states: ["ready_for_human"], highlight: true, icon: UserCheck },
 ];
 
 const SECONDARY_LANES: LaneDef[] = [
@@ -227,11 +228,12 @@ export function BoardView({
                 <h2
                   id={headingId}
                   className={cn(
-                    "m-0 text-[13px] font-medium tracking-[-0.01em]",
+                    "m-0 inline-flex items-center gap-1.5 text-[13px] font-medium tracking-[-0.01em]",
                     laneDef.highlight ? "text-[var(--accent)]" : "text-[var(--ink)]"
                   )}
                 >
-                  {laneDef.title}
+                  {laneDef.icon && <laneDef.icon className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />}
+                  <span>{laneDef.title}</span>
                 </h2>
                 <span className="font-mono text-[12px] text-[var(--muted)]">{items.length}</span>
               </div>
@@ -433,35 +435,41 @@ function SliceCard({
       </div>
       {slice.block_reason && (
         <div
-          className="min-w-0 truncate rounded-[4px] bg-[var(--amber-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--amber)]"
+          className="flex min-w-0 items-center gap-1.5 rounded-[4px] bg-[var(--amber-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--amber)]"
           title={slice.block_reason}
         >
-          Blocked: {slice.block_reason}
+          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 truncate">{slice.block_reason}</span>
         </div>
       )}
       {unmetNeeds.length > 0 && (
         <div className="flex flex-wrap gap-1 font-mono text-[11px]">
-          <span className="rounded-[4px] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--amber)]">
-            needs {unmetNeeds.join(", ")}
+          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--amber)]">
+            <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>{unmetNeeds.join(", ")}</span>
           </span>
         </div>
       )}
-      {metaText && (
-        <div className="min-w-0 break-words font-mono text-[12px] text-[var(--muted)]">
-          {metaText}
-        </div>
-      )}
-      <div
-        className={cn(
-          "min-w-0 break-words font-mono text-[12px]",
-          lease.level === "expired"
-            ? "font-medium text-[var(--red)]"
-            : lease.level === "warn"
-              ? "text-[var(--amber)]"
-              : "text-[var(--muted)]"
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11.5px] text-[var(--muted)]">
+        {metaText && (
+          <span className="inline-flex min-w-0 items-center gap-1 truncate">
+            <FolderGit2 className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
+            <span className="truncate">{metaText}</span>
+          </span>
         )}
-      >
-        {formatState(slice.state)} · {lease.text}
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1",
+            lease.level === "expired"
+              ? "font-medium text-[var(--red)]"
+              : lease.level === "warn"
+                ? "text-[var(--amber)]"
+                : "text-[var(--muted)]"
+          )}
+        >
+          <Clock className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
+          <span>{lease.text}</span>
+        </span>
       </div>
     </button>
   );

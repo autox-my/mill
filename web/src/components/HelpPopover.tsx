@@ -29,13 +29,12 @@ export function HelpPopover({ open, onOpenChange }: HelpPopoverProps) {
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
+          size="icon"
           aria-label="Glossary and keyboard shortcuts"
           aria-keyshortcuts="?"
           title="Help & shortcuts (?)"
         >
           <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Help</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[340px] space-y-3 text-[13px]">

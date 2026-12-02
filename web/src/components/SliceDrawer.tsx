@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Clock, Copy, FileCheck2, FolderGit2, GitBranch, Link2, Lock, Terminal, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, Copy, FileCheck2, FolderGit2, GitBranch, Link2, Lock, ShieldAlert, Terminal, X } from "lucide-react";
 import type { RunEvent, Slice } from "@/types/mill";
 import { apiFetch } from "@/lib/api";
-import { formatDuration, formatLease, formatRunTime, formatState, plural } from "@/lib/format";
+import { formatDuration, formatLease, formatRunTime, formatState, isLeaseExpired, plural } from "@/lib/format";
 import { RiskBadge, VerdictBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -79,16 +79,27 @@ export function SliceDrawer({
   const risk = slice?.risk || "low";
   const isHighRisk = risk === "high";
   const lease = slice ? formatLease(slice, isSnapshot) : null;
+  const leaseExpired = slice ? isLeaseExpired(slice, isSnapshot) : false;
   const hasBranch = Boolean(slice?.branch);
   const isMerged = slice?.state === "merged";
   const isReady = slice?.state === "ready_for_human";
+  const isActivelyLeased = Boolean(slice?.owner) && !leaseExpired && !isMerged;
 
   const checkoutCmd = hasBranch
     ? isReady
       ? `git fetch && git checkout ${slice!.branch} && ./scripts/check.sh`
       : `git fetch && git checkout ${slice!.branch}`
     : "No branch recorded for this slice";
-  const claimCmd = slice ? `mill slice claim --id ${slice.id} --owner "$USER" --ttl 30m` : "";
+  const leaseCmd = slice
+    ? isActivelyLeased
+      ? `mill slice renew --id ${slice.id} --owner "$USER" --ttl 30m`
+      : `mill slice claim --id ${slice.id} --owner "$USER" --ttl 30m`
+    : "";
+  const leaseCmdTitle = !slice?.owner
+    ? "Claim lease"
+    : leaseExpired
+      ? "Take over expired lease"
+      : "Renew lease";
 
   return (
     <Sheet open={Boolean(slice)} onOpenChange={(open) => !open && onClose()}>
@@ -112,35 +123,58 @@ export function SliceDrawer({
 
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-6">
               <div className="grid min-w-0 grid-cols-1 gap-4 [&>*]:min-w-0">
-              {/* Ratification brief hairline bar */}
-              <div
-                className={cn(
-                  "flex min-w-0 flex-wrap items-center justify-between gap-2 border-b pb-3",
-                  isHighRisk ? "border-[var(--red)]" : "border-[var(--border)]"
-                )}
-              >
+              {/* Ratification status strip */}
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <VerdictBadge verdict={slice.last_verdict} />
+                  {slice.last_verdict && slice.last_verdict !== "pending" ? (
+                    <VerdictBadge verdict={slice.last_verdict} />
+                  ) : (
+                    <span className="font-mono text-[12px] text-[var(--muted)]">No runs yet</span>
+                  )}
                   {(risk === "medium" || risk === "high") && <RiskBadge risk={risk} />}
                   <span className="font-mono text-[12px] text-[var(--muted)]">{formatState(slice.state)}</span>
                 </div>
-                <span
-                  className={cn(
-                    "min-w-0 break-words font-mono text-[12px]",
-                    isHighRisk
-                      ? "font-medium text-[var(--red)]"
-                      : slice.block_reason
-                        ? "font-medium text-[var(--amber)]"
-                        : "text-[var(--muted)]"
-                  )}
-                >
-                  {slice.block_reason
-                    ? `Blocked: ${slice.block_reason}`
-                    : isHighRisk
-                      ? "High merge risk — review diff & run check.sh in Git"
-                      : lease?.text}
+                <span className="font-mono text-[12px] text-[var(--muted)]">
+                  attempt {slice.attempt}
                 </span>
               </div>
+
+              {/* Stacked non-exclusive alerts (blocked, high risk, expired lease never mask each other) */}
+              {(slice.block_reason || isHighRisk || (leaseExpired && !isMerged)) && (
+                <div className="grid min-w-0 grid-cols-1 gap-2" aria-label="Slice alerts">
+                  {slice.block_reason && (
+                    <div
+                      role="alert"
+                      className="flex min-w-0 items-start gap-2 rounded-[4px] border border-[var(--amber)] bg-[var(--amber-bg)] px-3 py-2 text-[12.5px] font-medium text-[var(--amber)]"
+                    >
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 break-words">Blocked: {slice.block_reason}</span>
+                    </div>
+                  )}
+                  {isHighRisk && (
+                    <div
+                      role="alert"
+                      className="flex min-w-0 items-start gap-2 rounded-[4px] border border-[var(--red)] bg-[var(--red-bg)] px-3 py-2 text-[12.5px] font-medium text-[var(--red)]"
+                    >
+                      <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 break-words">
+                        High merge risk — review diff &amp; run check.sh in Git
+                      </span>
+                    </div>
+                  )}
+                  {leaseExpired && !isMerged && (
+                    <div
+                      role="alert"
+                      className="flex min-w-0 items-start gap-2 rounded-[4px] border border-[var(--red)] bg-[var(--red-bg)] px-3 py-2 text-[12.5px] font-medium text-[var(--red)]"
+                    >
+                      <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 break-words">
+                        Lease expired{slice.owner ? ` (${slice.owner})` : ""} — take over or renew before continuing
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Metadata (icon-led, hide empty rows) */}
               <dl className="m-0 grid min-w-0 grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-2 border-b border-[var(--border)] pb-4 text-[13px]">
@@ -220,7 +254,16 @@ export function SliceDrawer({
                   <Clock className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
                   <span>Lease</span>
                 </dt>
-                <dd className="m-0 min-w-0 break-words font-mono">
+                <dd
+                  className={cn(
+                    "m-0 min-w-0 break-words font-mono",
+                    lease?.level === "expired"
+                      ? "font-medium text-[var(--red)]"
+                      : lease?.level === "warn"
+                        ? "text-[var(--amber)]"
+                        : ""
+                  )}
+                >
                   {lease?.text} (attempt {slice.attempt})
                 </dd>
               </dl>
@@ -246,9 +289,9 @@ export function SliceDrawer({
                 )}
                 {!isMerged && (
                   <CommandRow
-                    title="Claim lease"
-                    code={claimCmd}
-                    copyText={claimCmd}
+                    title={leaseCmdTitle}
+                    code={leaseCmd}
+                    copyText={leaseCmd}
                     primary={!hasBranch}
                     onAnnounce={onAnnounce}
                   />
@@ -281,7 +324,7 @@ export function SliceDrawer({
                 ) : loadErr ? (
                   <div className="flex items-center gap-2.5">
                     <p role="alert" className="m-0 text-[13px] text-[var(--red)]">
-                      Failed to load runs: {loadErr}
+                      Couldn&apos;t load run history ({loadErr}) — check <code className="font-mono">mill serve</code> logs or retry.
                     </p>
                     <Button variant="ghost" size="sm" onClick={() => void loadRuns(slice.id, false)}>
                       Retry

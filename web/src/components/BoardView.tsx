@@ -21,6 +21,8 @@ const PRIMARY_LANES: LaneDef[] = [
   { key: "human", title: "Ready for human", states: ["ready_for_human"], highlight: true, icon: UserCheck },
 ];
 
+const PRIMARY_STATES = new Set<SliceState>(PRIMARY_LANES.flatMap((l) => l.states));
+
 const SECONDARY_LANES: LaneDef[] = [
   { key: "backlog", title: "Backlog", states: ["spec", "locked"] },
   { key: "merged", title: "Merged", states: ["merged"] },
@@ -101,7 +103,12 @@ export function BoardView({
   const readyCount = baseVisible.filter((s) => s.state === "ready_for_human").length;
   const highRiskCount = baseVisible.filter((s) => (s.risk || "low") === "high" && s.state !== "merged").length;
   const expiredCount = baseVisible.filter((s) => isLeaseExpired(s, isSnapshot) && s.state !== "merged").length;
-  const activeCount = baseVisible.filter((s) => s.state !== "merged").length;
+  const inFlightCount = baseVisible.filter((s) => PRIMARY_STATES.has(s.state)).length;
+  const backlogCount = baseVisible.filter((s) => s.state === "spec" || s.state === "locked").length;
+  const allLabel =
+    backlogCount > 0
+      ? `All (${inFlightCount} in flight · ${backlogCount} backlog)`
+      : `All (${inFlightCount} in flight)`;
 
   const toggleQuick = (key: QuickFilter) => {
     const next: QuickFilter = key && quickFilter !== key ? key : "";
@@ -162,7 +169,7 @@ export function BoardView({
             onClick={() => toggleQuick("expired")}
           />
           <ExcPill
-            label={`All (${activeCount} active)`}
+            label={allLabel}
             count={null}
             tone="neutral"
             pressed={quickFilter === ""}
@@ -267,7 +274,7 @@ export function BoardView({
         {SECONDARY_LANES.map((laneDef) => {
           const allInLane = slices.filter((sl) => laneDef.states.includes(sl.state));
           const items = visible.filter((sl) => laneDef.states.includes(sl.state));
-          const isOpen = Boolean(openSecondary[laneDef.key]);
+          const isOpen = openSecondary[laneDef.key] ?? (hasFilters && items.length > 0);
           const hiddenCount = hasFilters ? allInLane.length - items.length : 0;
           return (
             <Collapsible.Root

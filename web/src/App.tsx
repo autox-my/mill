@@ -95,6 +95,12 @@ export function App() {
 
   const searchRef = useRef<HTMLInputElement>(null);
   const syncingRef = useRef(false);
+  const activeSliceIdRef = useRef<string | null>(activeSliceId);
+  activeSliceIdRef.current = activeSliceId;
+
+  useEffect(() => {
+    setOpenSecondary({});
+  }, [repoFilter, searchQuery, quickFilter]);
 
   const announceSR = useCallback((msg: string) => {
     setSrMsg("");
@@ -115,8 +121,12 @@ export function App() {
     try {
       const res = await fetchAllDashboardData();
       if (res.unauthorized) {
-        setActiveSliceId(null);
-        setLoginError("Session expired. Sign in again to continue.");
+        const pendingSlice = activeSliceIdRef.current;
+        setLoginError(
+          pendingSlice
+            ? `Session expired. Sign in again to return to ${pendingSlice}.`
+            : "Session expired. Sign in again to continue."
+        );
         setPhase("login");
         return;
       }
@@ -480,9 +490,11 @@ export function App() {
                   <>
                     <span
                       role="alert"
+                      title={lastSyncedAt ? `${syncErr} · last synced ${lastSyncedAt}` : syncErr}
                       className="rounded-[4px] bg-[var(--red-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--red)]"
                     >
                       {syncErr}
+                      {lastSyncedAt ? ` · synced ${lastSyncedAt}` : ""}
                     </span>
                     <Button variant="danger" size="sm" onClick={() => void refreshAll(true)}>
                       Retry

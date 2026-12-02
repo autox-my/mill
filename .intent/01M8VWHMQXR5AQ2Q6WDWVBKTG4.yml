@@ -1,0 +1,37 @@
+schema: intentgate.lock/1
+id: 01M8VWHMQXR5AQ2Q6WDWVBKTG4
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 5eec07d1b37da1dfe1ca2bcc902649a19304cbe87bda7261093255557ab80e52
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: Board triage count reconciles in-flight vs backlog slices and auto-expands filtered Backlog/Merged sections
+    footprint:
+      - web/src/components/BoardView.tsx
+      - web/src/App.tsx
+      - internal/webui/dist/**
+  - id: C2
+    text: SliceDrawer offers lease-aware Claim/Renew/Take-over commands, stacked non-exclusive alerts, and actionable run-error recovery
+    footprint:
+      - web/src/components/SliceDrawer.tsx
+      - internal/webui/dist/**
+  - id: C3
+    text: App preserves activeSliceId across 401 re-auth and surfaces lastSyncedAt on partial sync errors
+    footprint:
+      - web/src/App.tsx
+      - internal/webui/dist/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T17:23:57Z"
+  method: cli-confirm
+  review_duration_ms: 15719
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:3ad0285a4a6fccfb0fff97bd6f37b3bad119bc6ee2dda83ccb4d99f1b2e07bd3

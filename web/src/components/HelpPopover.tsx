@@ -14,15 +14,28 @@ const SHORTCUTS = [
   ["/", "Focus search filter (Board & Ledger)"],
   ["1 / 2 / 3", "Switch Board / Ledger / Hotspots"],
   ["r", "Refresh data now"],
-  ["Esc", "Clear search or close drawer"],
+  ["?", "Toggle glossary & shortcuts"],
+  ["Esc", "Clear or blur search, or close drawer"],
 ] as const;
 
-export function HelpPopover() {
+interface HelpPopoverProps {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
+export function HelpPopover({ open, onOpenChange }: HelpPopoverProps) {
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Glossary and keyboard shortcuts" title="Help & shortcuts">
-          <HelpCircle className="h-4 w-4" />
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="Glossary and keyboard shortcuts"
+          aria-keyshortcuts="?"
+          title="Help & shortcuts (?)"
+        >
+          <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Help</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[340px] space-y-3 text-[13px]">

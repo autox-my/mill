@@ -1,0 +1,48 @@
+schema: intentgate.lock/1
+id: 01M8T9WKWSWR95XWP4QYJP1C08
+revision: 1
+base_ref: main
+root_intent:
+  sha256: d9752085a8725663d4517894ebbcb176fc25019ce73402be5d80529653002dad
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: Invalid ?slice= deep-links show a dismissible not-found notice and do not disable global keyboard shortcuts
+    footprint:
+      - web/src/App.tsx
+  - id: C2
+    text: LedgerView exception badges spell out findings/amendments matching SliceDrawer with tooltips, and exceptionsOnly is lifted to App URL state
+    footprint:
+      - web/src/App.tsx
+      - web/src/components/LedgerView.tsx
+  - id: C3
+    text: 'Accessibility & keyboard ergonomics: skip-to-main link, Esc blurs empty search, labeled Help button with ? shortcut, padded inline slice links, #sr-announcer refresh/filter counts, token autoFocus, and cold-start copy button'
+    footprint:
+      - web/src/App.tsx
+      - web/src/components/BoardView.tsx
+      - web/src/components/HelpPopover.tsx
+      - web/src/components/LedgerView.tsx
+      - web/src/components/HotspotsView.tsx
+  - id: C4
+    text: 'Motion & chrome restraint: instant active tab indicator without layoutId spring, pure CSS Radix sheet transitions without dead AnimatePresence, compact inline Copy branch in SliceDrawer, plain tabular Total spend & ghost Copy report JSON, and rebuilt dist bundle'
+    footprint:
+      - web/src/App.tsx
+      - web/src/index.css
+      - web/src/components/SliceDrawer.tsx
+      - web/src/components/HotspotsView.tsx
+      - web/src/components/ui/sheet.tsx
+      - internal/webui/dist/**
+      - .impeccable/critique/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-02T02:38:40Z"
+  method: cli-confirm
+  review_duration_ms: 17671
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:8fef1871c15d77fa8c36ebd14819c909b9d4d8014bd3085e6d9e7fd0962eb523

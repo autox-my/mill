@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ObserverReport, Slice, StatsSummary } from "@/types/mill";
 import { formatCost, formatDuration, formatTokens } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,14 @@ export function HotspotsView({
   onAnnounce,
 }: HotspotsViewProps) {
   const [copyLabel, setCopyLabel] = useState("Copy report JSON");
+  const copyTimerRef = useRef<number | null>(null);
   const sliceMap = new Map(slices.map((s) => [s.id, s]));
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const s = stats ?? {
     total_slices: 0,
@@ -56,7 +63,8 @@ export function HotspotsView({
       setCopyLabel("Copy failed");
       onAnnounce("Failed to copy observer report JSON");
     }
-    setTimeout(() => setCopyLabel("Copy report JSON"), 1400);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopyLabel("Copy report JSON"), 1400);
   };
 
   return (
@@ -75,12 +83,12 @@ export function HotspotsView({
               : "No run ledger events recorded yet."}
           </p>
         </div>
-        <Button variant="primary" disabled={!report} onClick={handleCopyReport}>
+        <Button variant="ghost" size="sm" disabled={!report} onClick={handleCopyReport}>
           {copyLabel}
         </Button>
       </div>
 
-      {/* Cumulative KPI strip with restrained Magic UI NumberTicker */}
+      {/* Cumulative KPI strip */}
       <section aria-label="Global telemetry summary" className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
         <KpiCard label="Total slices">
           <NumberTicker value={s.total_slices} />
@@ -98,7 +106,7 @@ export function HotspotsView({
           {s.cycle_time && s.cycle_time.merged_count > 0 ? formatDuration(s.cycle_time.avg_sec) : "—"}
         </KpiCard>
         <KpiCard label="Total spend">
-          <NumberTicker value={s.total_cost_usd} format={(n) => formatCost(n)} />
+          {formatCost(s.total_cost_usd)}
         </KpiCard>
       </section>
 
@@ -131,13 +139,13 @@ export function HotspotsView({
                       <tr key={h.slice_id} className="border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--surface-subtle)]">
                         <td className="px-3 py-2.5 font-mono text-[13px]">
                           {sl ? (
-                            <button
-                              type="button"
-                              onClick={() => onOpenSlice(sl)}
-                              className="cursor-pointer bg-transparent p-0 font-mono text-[var(--accent)] underline underline-offset-2"
-                            >
-                              {h.slice_id}
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenSlice(sl)}
+                                className="-mx-1.5 -my-0.5 cursor-pointer rounded-[4px] bg-transparent px-1.5 py-0.5 font-mono text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
+                              >
+                                {h.slice_id}
+                              </button>
                           ) : (
                             h.slice_id
                           )}
@@ -194,7 +202,7 @@ export function HotspotsView({
                                 key={sid}
                                 type="button"
                                 onClick={() => onOpenSlice(sl)}
-                                className="cursor-pointer bg-transparent p-0 font-mono text-[var(--accent)] underline underline-offset-2"
+                                className="-mx-1 -my-0.5 cursor-pointer rounded-[4px] bg-transparent px-1 py-0.5 font-mono text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
                               >
                                 {sid}
                               </button>

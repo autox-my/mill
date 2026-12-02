@@ -1,8 +1,10 @@
+import { useEffect, useRef, useState } from "react";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import { ChevronRight } from "lucide-react";
 import type { QuickFilter, Slice, SliceState } from "@/types/mill";
 import { formatLease, formatState, isLeaseExpired, plural, riskRank, urgencyRank } from "@/lib/format";
 import { RiskBadge, VerdictBadge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface LaneDef {
@@ -63,7 +65,10 @@ interface BoardViewProps {
   onToggleSecondary: (key: string, open: boolean) => void;
   onQuickFilterChange: (next: QuickFilter) => void;
   onOpenSlice: (sl: Slice) => void;
+  onAnnounce: (msg: string) => void;
 }
+
+const COLD_START_CMD = 'mill slice create --id S-01 --repo org/repo --title "Bootstrap"';
 
 export function BoardView({
   slices,
@@ -75,7 +80,17 @@ export function BoardView({
   onToggleSecondary,
   onQuickFilterChange,
   onOpenSlice,
+  onAnnounce,
 }: BoardViewProps) {
+  const [coldCopyLabel, setColdCopyLabel] = useState("Copy");
+  const coldCopyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (coldCopyTimerRef.current !== null) window.clearTimeout(coldCopyTimerRef.current);
+    };
+  }, []);
+
   const q = searchQuery.trim().toLowerCase();
   const baseVisible = slices.filter((sl) => matchesSliceFilter(sl, repoFilter, q, isSnapshot));
   const visible = baseVisible.filter((sl) => matchesQuickFilter(sl, quickFilter, isSnapshot));
@@ -87,16 +102,40 @@ export function BoardView({
   const activeCount = baseVisible.filter((s) => s.state !== "merged").length;
 
   const toggleQuick = (key: QuickFilter) => {
-    onQuickFilterChange(key && quickFilter !== key ? key : "");
+    const next: QuickFilter = key && quickFilter !== key ? key : "";
+    onQuickFilterChange(next);
+    const nextCount = baseVisible.filter((sl) => matchesQuickFilter(sl, next, isSnapshot)).length;
+    const label =
+      next === "ready_for_human"
+        ? "ready for human"
+        : next === "high_risk"
+          ? "high risk"
+          : next === "expired"
+            ? "expired leases"
+            : "all slices";
+    onAnnounce(`Filter: ${label} (${plural(nextCount, "slice", "slices")})`);
+  };
+
+  const handleCopyColdStart = async () => {
+    try {
+      await navigator.clipboard.writeText(COLD_START_CMD);
+      setColdCopyLabel("Copied");
+      onAnnounce("Copied slice create command");
+    } catch {
+      setColdCopyLabel("Copy failed");
+      onAnnounce("Failed to copy slice create command");
+    }
+    if (coldCopyTimerRef.current !== null) window.clearTimeout(coldCopyTimerRef.current);
+    coldCopyTimerRef.current = window.setTimeout(() => setColdCopyLabel("Copy"), 1400);
   };
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-3">
       {/* Exception-first triage bar */}
       <div
         id="exception-bar"
         aria-label="Board status summary"
-        className="flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
       >
         <div className="flex flex-wrap items-center gap-2">
           <ExcPill
@@ -138,12 +177,17 @@ export function BoardView({
 
       {/* Cold-start onboarding hint when DB has zero slices */}
       {slices.length === 0 && (
-        <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--muted)]">
-          No slices recorded yet. Create your first slice with{" "}
-          <code className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--ink)]">
-            mill slice create --id S-01 --repo org/repo --title &quot;Bootstrap&quot;
-          </code>
-          .
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-[13px] text-[var(--muted)]">
+          <span>
+            No slices recorded yet. Create your first slice with{" "}
+            <code className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--ink)]">
+              {COLD_START_CMD}
+            </code>
+            .
+          </span>
+          <Button variant="ghost" size="sm" onClick={handleCopyColdStart}>
+            {coldCopyLabel}
+          </Button>
         </div>
       )}
 

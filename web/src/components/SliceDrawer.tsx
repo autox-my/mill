@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence } from "motion/react";
 import type { RunEvent, Slice } from "@/types/mill";
 import { apiFetch } from "@/lib/api";
 import { formatDuration, formatLease, formatRunTime, formatState, plural } from "@/lib/format";
@@ -87,9 +86,8 @@ export function SliceDrawer({
 
   return (
     <Sheet open={Boolean(slice)} onOpenChange={(open) => !open && onClose()}>
-      <AnimatePresence>
-        {slice && (
-          <SheetContent>
+      {slice && (
+        <SheetContent>
             <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-4">
               <div className="min-w-0">
                 <SheetTitle className="m-0 font-mono text-[18px] font-semibold text-[var(--ink)]">
@@ -140,7 +138,17 @@ export function SliceDrawer({
                 <dt className="text-[var(--muted)]">Repository</dt>
                 <dd className="m-0 break-words font-mono">{slice.repo}</dd>
                 <dt className="text-[var(--muted)]">Branch</dt>
-                <dd className="m-0 break-words font-mono">{slice.branch || "—"}</dd>
+                <dd className="m-0 flex flex-wrap items-center justify-between gap-2 break-words font-mono">
+                  <span className="min-w-0 break-all">{slice.branch || "—"}</span>
+                  {hasBranch && (
+                    <InlineCopyButton
+                      copyText={slice.branch!}
+                      label="Copy"
+                      ariaLabel={`Copy branch ${slice.branch}`}
+                      onAnnounce={onAnnounce}
+                    />
+                  )}
+                </dd>
                 <dt className="text-[var(--muted)]">Intent lock</dt>
                 <dd className="m-0 break-words font-mono">{slice.intent_lock || "—"}</dd>
                 <dt className="text-[var(--muted)]">Claims</dt>
@@ -179,14 +187,6 @@ export function SliceDrawer({
                   disabledTitle="Slice is already merged"
                   onAnnounce={onAnnounce}
                 />
-                {hasBranch && (
-                  <CommandRow
-                    code={slice.branch!}
-                    copyText={slice.branch!}
-                    label="Copy branch"
-                    onAnnounce={onAnnounce}
-                  />
-                )}
               </div>
 
               {/* Run timeline */}
@@ -269,9 +269,56 @@ export function SliceDrawer({
               </div>
             </div>
           </SheetContent>
-        )}
-      </AnimatePresence>
+      )}
     </Sheet>
+  );
+}
+
+function InlineCopyButton({
+  copyText,
+  label,
+  ariaLabel,
+  onAnnounce,
+}: {
+  copyText: string;
+  label: string;
+  ariaLabel: string;
+  onAnnounce: (msg: string) => void;
+}) {
+  const [btnLabel, setBtnLabel] = useState(label);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setBtnLabel(label);
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, [label]);
+
+  const handleCopy = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(copyText);
+      setBtnLabel("Copied");
+      onAnnounce(`${ariaLabel}: Copied`);
+    } catch {
+      setBtnLabel("Copy failed");
+      onAnnounce(`${ariaLabel}: Copy failed`);
+    }
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setBtnLabel(label), 1400);
+  };
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={ariaLabel}
+      onClick={handleCopy}
+      className="h-6 shrink-0 px-2 text-[12px]"
+    >
+      {btnLabel}
+    </Button>
   );
 }
 
@@ -294,9 +341,13 @@ function CommandRow({
 }) {
   const [btnLabel, setBtnLabel] = useState(label);
   const codeRef = useRef<HTMLElement>(null);
+  const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setBtnLabel(label);
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
   }, [label]);
 
   const handleCopy = async () => {
@@ -317,7 +368,8 @@ function CommandRow({
       setBtnLabel("Select & copy");
       onAnnounce(`${label}: Clipboard unavailable, command selected`);
     }
-    setTimeout(() => setBtnLabel(label), 1400);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setBtnLabel(label), 1400);
   };
 
   return (

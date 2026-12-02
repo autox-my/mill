@@ -1,6 +1,5 @@
-import { useState } from "react";
 import type { RunEvent, Slice } from "@/types/mill";
-import { formatDuration, formatRunTime, isLeaseExpired } from "@/lib/format";
+import { formatDuration, formatRunTime, isLeaseExpired, plural } from "@/lib/format";
 import { VerdictBadge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -9,6 +8,8 @@ interface LedgerViewProps {
   slices: Slice[];
   repoFilter: string;
   searchQuery: string;
+  exceptionsOnly: boolean;
+  onExceptionsOnlyChange: (next: boolean) => void;
   isSnapshot: boolean;
   onOpenSlice: (sl: Slice) => void;
 }
@@ -30,10 +31,11 @@ export function LedgerView({
   slices,
   repoFilter,
   searchQuery,
+  exceptionsOnly,
+  onExceptionsOnlyChange,
   isSnapshot,
   onOpenSlice,
 }: LedgerViewProps) {
-  const [exceptionsOnly, setExceptionsOnly] = useState(false);
   const sliceMap = new Map(slices.map((s) => [s.id, s]));
   const q = searchQuery.trim().toLowerCase();
 
@@ -72,7 +74,7 @@ export function LedgerView({
           <button
             type="button"
             aria-pressed={exceptionsOnly}
-            onClick={() => setExceptionsOnly((v) => !v)}
+            onClick={() => onExceptionsOnlyChange(!exceptionsOnly)}
             className={cn(
               "cursor-pointer rounded-[5px] border px-2.5 py-1 text-[13px] transition-colors",
               exceptionsOnly
@@ -135,7 +137,7 @@ export function LedgerView({
                         <button
                           type="button"
                           onClick={() => onOpenSlice(sl)}
-                          className="cursor-pointer bg-transparent p-0 font-mono text-[13px] text-[var(--accent)] underline underline-offset-2"
+                          className="-mx-1.5 -my-0.5 cursor-pointer rounded-[4px] bg-transparent px-1.5 py-0.5 font-mono text-[13px] text-[var(--accent)] underline underline-offset-2 hover:bg-[var(--surface-subtle)]"
                         >
                           {r.slice_id}
                         </button>
@@ -167,13 +169,19 @@ export function LedgerView({
                       ) : (
                         <div className="flex flex-wrap gap-1 font-mono text-[12px]">
                           {r.footprint_findings > 0 && (
-                            <span className="rounded bg-[var(--red-bg)] px-1.5 py-0.5 text-[var(--red)]">
-                              {r.footprint_findings}f
+                            <span
+                              title="Files modified outside the locked IntentGate footprint"
+                              className="rounded bg-[var(--red-bg)] px-1.5 py-0.5 text-[var(--red)]"
+                            >
+                              {plural(r.footprint_findings, "finding", "findings")}
                             </span>
                           )}
                           {r.amendments > 0 && (
-                            <span className="rounded bg-[var(--amber-bg)] px-1.5 py-0.5 text-[var(--amber)]">
-                              {r.amendments}a
+                            <span
+                              title="Mid-slice plan or intent-lock scope changes"
+                              className="rounded bg-[var(--amber-bg)] px-1.5 py-0.5 text-[var(--amber)]"
+                            >
+                              {plural(r.amendments, "amendment", "amendments")}
                             </span>
                           )}
                           {r.req_diff_direction && (

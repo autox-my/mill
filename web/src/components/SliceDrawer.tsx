@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, Clock, Copy, FileCheck2, FolderGit2, GitBranch, Link2, Lock, ShieldAlert, Terminal, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Clock, Copy, FileCheck2, FolderGit2, GitBranch, Link2, Lock, ShieldAlert, Terminal, X } from "lucide-react";
 import type { RunEvent, Slice } from "@/types/mill";
 import { apiFetch } from "@/lib/api";
 import { formatDuration, formatLease, formatRunTime, formatState, isLeaseExpired, plural } from "@/lib/format";
@@ -10,22 +10,26 @@ import { cn } from "@/lib/utils";
 
 interface SliceDrawerProps {
   slice: Slice | null;
+  previousSlice?: Slice | null;
   allSlices: Slice[];
   allRuns: RunEvent[];
   isSnapshot: boolean;
   pollTick: number;
   onOpenSlice: (sl: Slice) => void;
+  onBack?: () => void;
   onClose: () => void;
   onAnnounce: (msg: string) => void;
 }
 
 export function SliceDrawer({
   slice,
+  previousSlice = null,
   allSlices,
   allRuns,
   isSnapshot,
   pollTick,
   onOpenSlice,
+  onBack,
   onClose,
   onAnnounce,
 }: SliceDrawerProps) {
@@ -113,15 +117,30 @@ export function SliceDrawer({
         >
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-4">
               <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  {previousSlice && onBack && (
+                    <button
+                      type="button"
+                      onClick={onBack}
+                      className="-ml-1 inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-[4px] bg-transparent px-1.5 font-mono text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+                    >
+                      <ArrowLeft className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{previousSlice.id}</span>
+                    </button>
+                  )}
+                  <span className="font-mono text-[12px] font-medium text-[var(--accent)]">
+                    {slice.id}
+                  </span>
+                </div>
                 <SheetTitle
                   ref={titleRef}
                   tabIndex={-1}
-                  className="m-0 font-mono text-[18px] font-semibold text-[var(--ink)] focus:outline-none"
+                  className="m-0 mt-1 break-words text-[16px] font-semibold leading-snug text-[var(--ink)] focus:outline-none"
                 >
-                  {slice.id}
-                </SheetTitle>
-                <SheetDescription className="mt-1 break-words text-[14px] text-[var(--muted)]">
                   {slice.title}
+                </SheetTitle>
+                <SheetDescription className="sr-only">
+                  Slice {slice.id} details, metadata, terminal commands, and run history.
                 </SheetDescription>
               </div>
               <SheetClose asChild>
@@ -435,7 +454,7 @@ function InlineCopyButton({
   ariaLabel: string;
   onAnnounce: (msg: string) => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -448,13 +467,14 @@ function InlineCopyButton({
     try {
       if (!navigator.clipboard?.writeText) throw new Error("unavailable");
       await navigator.clipboard.writeText(copyText);
-      setCopied(true);
+      setStatus("copied");
       onAnnounce(`${ariaLabel}: Copied`);
     } catch {
+      setStatus("error");
       onAnnounce(`${ariaLabel}: Copy failed`);
     }
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => setCopied(false), 1400);
+    timerRef.current = window.setTimeout(() => setStatus("idle"), 1600);
   };
 
   return (
@@ -462,11 +482,17 @@ function InlineCopyButton({
       variant="ghost"
       size="icon"
       aria-label={ariaLabel}
-      title={copied ? "Copied" : ariaLabel}
+      title={status === "copied" ? "Copied" : status === "error" ? "Copy failed" : ariaLabel}
       onClick={handleCopy}
-      className="h-6 w-6 shrink-0"
+      className="h-8 w-8 shrink-0"
     >
-      {copied ? <Check className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
+      {status === "copied" ? (
+        <Check className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+      ) : status === "error" ? (
+        <AlertTriangle className="h-3.5 w-3.5 text-[var(--red)]" aria-hidden="true" />
+      ) : (
+        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
     </Button>
   );
 }
@@ -523,8 +549,7 @@ function CommandRow({
           <div className="text-[12px] font-medium text-[var(--ink)]">{title}</div>
           <code
             ref={codeRef}
-            title={code}
-            className="block truncate font-mono text-[11.5px] text-[var(--muted)]"
+            className="mt-0.5 block break-all whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-[var(--muted)]"
           >
             {code}
           </code>

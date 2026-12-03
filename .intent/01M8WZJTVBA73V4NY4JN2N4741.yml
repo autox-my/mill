@@ -1,0 +1,43 @@
+schema: intentgate.lock/1
+id: 01M8WZJTVBA73V4NY4JN2N4741
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 36a81d1d3691d8c5bf3810d495447dc3eba7a041f47548e27a9a376c6d37f9f5
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: formatRunTime includes dates for prior-day runs and formatDuration rolls >=60m into hours
+    footprint:
+      - web/src/lib/format.ts
+      - internal/webui/dist/**
+  - id: C2
+    text: SliceDrawer wraps full commands inline, promotes slice title hierarchy, adds InlineCopyButton error state, and supports Needs Back navigation
+    footprint:
+      - web/src/components/SliceDrawer.tsx
+      - web/src/App.tsx
+      - internal/webui/dist/**
+  - id: C3
+    text: HotspotsView uses h2 section headings, mutes zero/empty telemetry cells, and adds KPI tooltips
+    footprint:
+      - web/src/components/HotspotsView.tsx
+      - internal/webui/dist/**
+  - id: C4
+    text: LedgerView uses unified inline filter toolbar, SSE live indicator is tappable to resync, and OS theme changes sync icon state
+    footprint:
+      - web/src/App.tsx
+      - web/src/components/LedgerView.tsx
+      - internal/webui/dist/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-03T03:36:17Z"
+  method: cli-confirm
+  review_duration_ms: 35062
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:dff09fd333edc3b6930f9c1553d2a4f0907f9bef51fb68c8612b8aa9bfd33626

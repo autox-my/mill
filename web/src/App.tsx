@@ -77,6 +77,7 @@ export function App() {
   const [exceptionsOnly, setExceptionsOnly] = useState(initialURL.exceptionsOnly);
   const [openSecondary, setOpenSecondary] = useState<Record<string, boolean>>({});
   const [activeSliceId, setActiveSliceId] = useState<string | null>(initialURL.sliceId || null);
+  const [sliceHistory, setSliceHistory] = useState<string[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
 
   const [stats, setStats] = useState<StatsSummary | null>(window.__MILL_BOOTSTRAP__?.stats ?? null);
@@ -101,6 +102,18 @@ export function App() {
   useEffect(() => {
     setOpenSecondary({});
   }, [repoFilter, searchQuery, quickFilter]);
+
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!mq?.addEventListener) return;
+    const onChange = (e: MediaQueryListEvent) => {
+      if (!localStorage.getItem("mill_theme")) {
+        setTheme(e.matches ? "dark" : "light");
+      }
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   const announceSR = useCallback((msg: string) => {
     setSrMsg("");
@@ -262,6 +275,37 @@ export function App() {
     [slices, activeSliceId]
   );
 
+  const previousSlice = useMemo(() => {
+    const prevId = sliceHistory.length > 0 ? sliceHistory[sliceHistory.length - 1] : null;
+    return prevId ? slices.find((s) => s.id === prevId) ?? null : null;
+  }, [slices, sliceHistory]);
+
+  const openRootSlice = useCallback((sl: Slice) => {
+    setSliceHistory([]);
+    setActiveSliceId(sl.id);
+  }, []);
+
+  const openChildSlice = useCallback((sl: Slice) => {
+    if (activeSliceId && activeSliceId !== sl.id) {
+      setSliceHistory((prev) => [...prev, activeSliceId]);
+    }
+    setActiveSliceId(sl.id);
+  }, [activeSliceId]);
+
+  const navigateBackSlice = useCallback(() => {
+    setSliceHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.slice(0, -1);
+      setActiveSliceId(prev[prev.length - 1]);
+      return next;
+    });
+  }, []);
+
+  const closeSlice = useCallback(() => {
+    setActiveSliceId(null);
+    setSliceHistory([]);
+  }, []);
+
   const missingSliceId = activeSliceId && hasLoadedSlices && !activeSlice ? activeSliceId : null;
 
   // Keyboard shortcuts (zero animation on 100+/day keyboard actions per DESIGN.md)
@@ -348,6 +392,54 @@ export function App() {
       document.getElementById(`tab-${TABS[nextIdx].id}`)?.focus();
     }
   };
+
+  const sharedFilterControls = (
+    <>
+      <Select
+        value={repoFilter || "__all__"}
+        onValueChange={(v) => setRepoFilter(v === "__all__" ? "" : v)}
+      >
+        <SelectTrigger id="repo-filter" aria-label="Filter by repository" className="h-8 text-[13px]">
+          <SelectValue placeholder="All repositories" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__all__">All repositories</SelectItem>
+          {repos.map((r) => (
+            <SelectItem key={r} value={r}>
+              {r}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <label className="sr-only" htmlFor="search-input">
+        Search slices or runs
+      </label>
+      <input
+        ref={searchRef}
+        id="search-input"
+        type="search"
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            if (searchQuery) {
+              setSearchQuery("");
+            } else {
+              e.currentTarget.blur();
+            }
+          }
+        }}
+        placeholder="Filter ID, repo, verdict… ( / )"
+        className="h-8 min-w-[170px] flex-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--border-strong)] sm:w-[230px] sm:flex-initial"
+      />
+      {hasClearableFilters && (
+        <Button variant="ghost" size="sm" onClick={clearFilters}>
+          Clear
+        </Button>
+      )}
+    </>
+  );
 
   return (
     <>
@@ -501,14 +593,17 @@ export function App() {
                     </Button>
                   </>
                 ) : sseState === "live" ? (
-                  <span
-                    aria-label={syncing ? "Live stream updating" : "Live stream connected"}
-                    title={lastSyncedAt ? `Live SSE stream · synced ${lastSyncedAt} · press r to resync` : "Live SSE stream · press r to resync"}
-                    className="inline-flex items-center gap-1.5 px-1 font-mono text-[12px] text-[var(--muted)] sm:px-0"
+                  <button
+                    type="button"
+                    disabled={syncing}
+                    onClick={() => void refreshAll(true)}
+                    aria-label={syncing ? "Live stream updating" : "Live stream connected, click to resync"}
+                    title={lastSyncedAt ? `Live SSE stream · synced ${lastSyncedAt} · click or press r to resync` : "Live SSE stream · click or press r to resync"}
+                    className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-[4px] bg-transparent px-1.5 font-mono text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--ink)] disabled:opacity-60"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
                     <span className="hidden sm:inline">{syncing ? "updating" : "live"}</span>
-                  </span>
+                  </button>
                 ) : (
                   <>
                     <span
@@ -564,62 +659,6 @@ export function App() {
             </div>
           </header>
 
-          {/* Inline filter hairline strip (Ledger only; Board embeds filters in its unified toolbar) */}
-          {view === "ledger" && (
-            <div className="border-b border-[var(--border)] bg-[var(--bg)]">
-              <div
-                id="filter-bar"
-                role="search"
-                aria-label="Filter runs"
-                className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2.5 px-4 py-2 sm:px-6"
-              >
-                <Select
-                  value={repoFilter || "__all__"}
-                  onValueChange={(v) => setRepoFilter(v === "__all__" ? "" : v)}
-                >
-                  <SelectTrigger id="repo-filter" aria-label="Filter by repository" className="h-8 text-[13px]">
-                    <SelectValue placeholder="All repositories" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">All repositories</SelectItem>
-                    {repos.map((r) => (
-                      <SelectItem key={r} value={r}>
-                        {r}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <label className="sr-only" htmlFor="search-input">
-                  Search runs
-                </label>
-                <input
-                  ref={searchRef}
-                  id="search-input"
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      if (searchQuery) {
-                        setSearchQuery("");
-                      } else {
-                        e.currentTarget.blur();
-                      }
-                    }
-                  }}
-                  placeholder="Filter by ID, repo, verdict, expired… ( / )"
-                  className="h-8 min-w-[200px] max-w-[380px] flex-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--border-strong)]"
-                />
-                {hasClearableFilters && (
-                  <Button variant="ghost" size="sm" onClick={clearFilters}>
-                    Clear
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-
           <main id="main-content" tabIndex={-1} className="mx-auto max-w-[1440px] px-4 py-5 focus:outline-none sm:px-6">
             {missingSliceId && (
               <div
@@ -629,7 +668,7 @@ export function App() {
                 <span>
                   Slice <code className="font-mono font-semibold">{missingSliceId}</code> was not found in the current board.
                 </span>
-                <Button variant="ghost" size="sm" onClick={() => setActiveSliceId(null)}>
+                <Button variant="ghost" size="sm" onClick={closeSlice}>
                   Dismiss
                 </Button>
               </div>
@@ -644,58 +683,12 @@ export function App() {
                   quickFilter={quickFilter}
                   isSnapshot={isSnapshot}
                   openSecondary={openSecondary}
-                  filterControls={
-                    <>
-                      <Select
-                        value={repoFilter || "__all__"}
-                        onValueChange={(v) => setRepoFilter(v === "__all__" ? "" : v)}
-                      >
-                        <SelectTrigger id="repo-filter" aria-label="Filter by repository" className="h-8 text-[13px]">
-                          <SelectValue placeholder="All repositories" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__all__">All repositories</SelectItem>
-                          {repos.map((r) => (
-                            <SelectItem key={r} value={r}>
-                              {r}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <label className="sr-only" htmlFor="search-input">
-                        Search slices
-                      </label>
-                      <input
-                        ref={searchRef}
-                        id="search-input"
-                        type="search"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Escape") {
-                            e.preventDefault();
-                            if (searchQuery) {
-                              setSearchQuery("");
-                            } else {
-                              e.currentTarget.blur();
-                            }
-                          }
-                        }}
-                        placeholder="Filter… ( / )"
-                        className="h-8 min-w-[160px] flex-1 rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--border-strong)] sm:w-[210px] sm:flex-initial"
-                      />
-                      {hasClearableFilters && (
-                        <Button variant="ghost" size="sm" onClick={clearFilters}>
-                          Clear
-                        </Button>
-                      )}
-                    </>
-                  }
+                  filterControls={sharedFilterControls}
                   onToggleSecondary={(key, open) =>
                     setOpenSecondary((prev) => ({ ...prev, [key]: open }))
                   }
                   onQuickFilterChange={setQuickFilter}
-                  onOpenSlice={(sl) => setActiveSliceId(sl.id)}
+                  onOpenSlice={openRootSlice}
                   onAnnounce={announceSR}
                 />
               </section>
@@ -711,7 +704,8 @@ export function App() {
                   exceptionsOnly={exceptionsOnly}
                   onExceptionsOnlyChange={setExceptionsOnly}
                   isSnapshot={isSnapshot}
-                  onOpenSlice={(sl) => setActiveSliceId(sl.id)}
+                  filterControls={sharedFilterControls}
+                  onOpenSlice={openRootSlice}
                 />
               </section>
             )}
@@ -722,7 +716,7 @@ export function App() {
                   stats={stats}
                   report={report}
                   slices={slices}
-                  onOpenSlice={(sl) => setActiveSliceId(sl.id)}
+                  onOpenSlice={openRootSlice}
                   onAnnounce={announceSR}
                 />
               </section>
@@ -731,12 +725,14 @@ export function App() {
 
           <SliceDrawer
             slice={activeSlice}
+            previousSlice={previousSlice}
             allSlices={slices}
             allRuns={runs}
             isSnapshot={isSnapshot}
             pollTick={pollTick}
-            onOpenSlice={(sl) => setActiveSliceId(sl.id)}
-            onClose={() => setActiveSliceId(null)}
+            onOpenSlice={openChildSlice}
+            onBack={navigateBackSlice}
+            onClose={closeSlice}
             onAnnounce={announceSR}
           />
         </div>

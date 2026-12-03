@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { RunEvent, Slice } from "@/types/mill";
 import { formatDuration, formatRunTime, isLeaseExpired, plural } from "@/lib/format";
 import { VerdictBadge } from "@/components/ui/badge";
@@ -11,6 +12,7 @@ interface LedgerViewProps {
   exceptionsOnly: boolean;
   onExceptionsOnlyChange: (next: boolean) => void;
   isSnapshot: boolean;
+  filterControls?: ReactNode;
   onOpenSlice: (sl: Slice) => void;
 }
 
@@ -34,6 +36,7 @@ export function LedgerView({
   exceptionsOnly,
   onExceptionsOnlyChange,
   isSnapshot,
+  filterControls,
   onOpenSlice,
 }: LedgerViewProps) {
   const sliceMap = new Map(slices.map((s) => [s.id, s]));
@@ -67,29 +70,39 @@ export function LedgerView({
   });
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+    <div className="space-y-4">
+      <div
+        id="filter-bar"
+        role="search"
+        aria-label="Filter runs"
+        className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] pb-3"
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="m-0 text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink)]">Run ledger</h1>
           <button
             type="button"
             aria-pressed={exceptionsOnly}
             onClick={() => onExceptionsOnlyChange(!exceptionsOnly)}
             className={cn(
-              "cursor-pointer rounded-[5px] border px-2.5 py-1 text-[13px] transition-colors",
+              "inline-flex cursor-pointer items-center rounded-[4px] border px-2 py-1 text-[12px] transition-colors active:scale-[0.98]",
               exceptionsOnly
                 ? "border-[var(--red)] bg-[var(--red-bg)] font-medium text-[var(--red)]"
-                : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-subtle)]"
+                : "border-[var(--border)] text-[var(--muted)] hover:border-[var(--border-strong)] hover:bg-[var(--surface)]"
             )}
           >
             Exceptions only
           </button>
+          <span className="font-mono text-[12px] text-[var(--muted)]">
+            {runs.length >= 100
+              ? `Showing ${filtered.length} of latest 100 runs`
+              : `${filtered.length} of ${runs.length} runs`}
+          </span>
         </div>
-        <span className="text-[12px] text-[var(--muted)]">
-          {runs.length >= 100
-            ? `Showing ${filtered.length} of latest 100 runs`
-            : `${filtered.length} of ${runs.length} runs`}
-        </span>
+        {filterControls && (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 sm:flex-initial">
+            {filterControls}
+          </div>
+        )}
       </div>
 
       <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">

@@ -22,9 +22,19 @@ export function formatDuration(sec: number): string {
   const s = Math.round(Number(sec) || 0);
   if (s <= 0) return "—";
   if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
+  if (s < 3600) {
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
+  }
+  if (s < 86400) {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  return h > 0 ? `${d}d ${h}h` : `${d}d`;
 }
 
 export function formatCost(usd: number): string {
@@ -38,12 +48,19 @@ export function formatTokens(n?: number): string {
   return val.toLocaleString();
 }
 
-export function formatRunTime(iso?: string): { short: string; full: string } {
+export function formatRunTime(iso?: string, now = new Date()): { short: string; full: string } {
   if (!iso) return { short: "—", full: "" };
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return { short: "—", full: iso };
   const d = new Date(ms);
-  const short = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const timeStr = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  const short = sameDay
+    ? timeStr
+    : `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${timeStr}`;
   return { short, full: d.toLocaleString() };
 }
 

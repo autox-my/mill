@@ -99,10 +99,10 @@ export function HotspotsView({
         <KpiCard label="Check pass rate">
           {passRate !== null ? <NumberTicker value={passRate} format={(n) => `${Math.round(n)}%`} /> : "—"}
         </KpiCard>
-        <KpiCard label="Amendments">
+        <KpiCard label="Amendments" title="Mid-slice plan or intent-lock scope changes">
           <NumberTicker value={s.total_amendments} />
         </KpiCard>
-        <KpiCard label="Footprint findings">
+        <KpiCard label="Footprint findings" title="Files modified outside the locked IntentGate footprint">
           <NumberTicker value={s.total_findings} />
         </KpiCard>
         <KpiCard label="Avg cycle time">
@@ -115,7 +115,7 @@ export function HotspotsView({
 
       <div className="space-y-6">
         <div>
-          <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Recurring failure patterns</h3>
+          <h2 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Recurring failure patterns</h2>
           <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
             <table className="w-full border-collapse text-left">
               <thead>
@@ -165,7 +165,7 @@ export function HotspotsView({
         </div>
 
         <div>
-          <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Model &amp; harness telemetry</h3>
+          <h2 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Model &amp; harness telemetry</h2>
           <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
             <table className="w-full border-collapse text-left">
               <thead>
@@ -197,13 +197,13 @@ export function HotspotsView({
                         <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", pct < 70 ? "font-semibold text-[var(--red)]" : "")}>
                           {pct}%
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-[13px]">
+                        <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", item.avg_duration_s <= 0 && "text-[var(--muted)]")}>
                           {formatDuration(item.avg_duration_s)}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-[13px]">
+                        <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", (item.total_tokens || 0) <= 0 && "text-[var(--muted)]")}>
                           {formatTokens(item.total_tokens)}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-[13px]">
+                        <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", (item.total_cost_usd || 0) <= 0 && "text-[var(--muted)]")}>
                           {formatCost(item.total_cost_usd)}
                         </td>
                       </tr>
@@ -216,7 +216,7 @@ export function HotspotsView({
         </div>
 
         <div>
-          <h3 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Hotspot slices</h3>
+          <h2 className="mb-2 text-[15px] font-semibold text-[var(--ink)]">Hotspot slices</h2>
           <div className="overflow-x-auto border-y border-[var(--border)] bg-[var(--bg)]">
             <table className="w-full border-collapse text-left">
               <thead>
@@ -278,9 +278,9 @@ export function HotspotsView({
   );
 }
 
-function KpiCard({ label, children }: { label: string; children: React.ReactNode }) {
+function KpiCard({ label, title, children }: { label: string; title?: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-1 px-4 py-3.5 lg:first:pl-0">
+    <div title={title} className="grid gap-1 px-4 py-3.5 lg:first:pl-0">
       <span className="text-[12px] text-[var(--muted)]">{label}</span>
       <strong className="text-[26px] font-medium tracking-[-0.03em] text-[var(--ink)]">{children}</strong>
     </div>

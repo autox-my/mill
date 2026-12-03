@@ -426,16 +426,16 @@ function SliceCard({
       onClick={onClick}
       aria-label={`${slice.id}: ${slice.title}. ${risk} risk, verdict ${slice.last_verdict || "pending"}, ${formatState(slice.state)}, ${lease.text}`}
       className={cn(
-        "mill-card grid w-full cursor-pointer gap-1.5 p-3.5 text-left",
+        "mill-card flex w-full min-w-0 cursor-pointer flex-col gap-1.5 overflow-hidden p-3.5 text-left",
         isHighRisk && inHumanLane && "high-risk-beam !border-[var(--red)]",
         isHighRisk && !inHumanLane && "!border-[var(--red)]"
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
         <span className="font-mono text-[12px] font-medium whitespace-nowrap text-[var(--accent)]">
           {slice.id}
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex shrink-0 items-center gap-1.5">
           {(risk === "medium" || risk === "high") && <RiskBadge risk={risk} />}
           {slice.last_verdict && slice.last_verdict !== "pending" && (
             <VerdictBadge verdict={slice.last_verdict} />
@@ -455,18 +455,18 @@ function SliceCard({
         </div>
       )}
       {unmetNeeds.length > 0 && (
-        <div className="flex flex-wrap gap-1 font-mono text-[11px]">
-          <span className="inline-flex items-center gap-1 rounded-[4px] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--amber)]">
+        <div className="flex min-w-0 flex-wrap gap-1 font-mono text-[11px]">
+          <span className="inline-flex max-w-full items-center gap-1 truncate rounded-[4px] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--amber)]">
             <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>{unmetNeeds.join(", ")}</span>
+            <span className="truncate">{unmetNeeds.join(", ")}</span>
           </span>
         </div>
       )}
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11.5px] text-[var(--muted)]">
+      <div className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11.5px] text-[var(--muted)]">
         {metaText && (
-          <span className="inline-flex min-w-0 items-center gap-1 truncate">
+          <span title={metaText} className="inline-flex max-w-full min-w-0 items-center gap-1">
             <FolderGit2 className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
-            <span className="truncate">{metaText}</span>
+            <span className="min-w-0 truncate">{metaText}</span>
           </span>
         )}
         <span

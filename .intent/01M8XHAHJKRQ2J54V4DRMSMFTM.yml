@@ -1,0 +1,26 @@
+schema: intentgate.lock/1
+id: 01M8XHAHJKRQ2J54V4DRMSMFTM
+revision: 1
+base_ref: main
+root_intent:
+  sha256: b1ffc621e6bebf47b8c37a2efde5b1fde2df0f77efb680a8116617227f008a0a
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: SliceCard constrains all children inside card bounds so long repo/claims strings truncate cleanly with zero overlap into adjacent Kanban lanes
+    footprint:
+      - web/src/components/BoardView.tsx
+      - internal/webui/dist/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-03T08:46:19Z"
+  method: cli-confirm
+  review_duration_ms: 32900
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:92a82e218a1b8b3903e2c20fb1c1cd263fb5de817a0e40a0b1d7b149d2ebc115

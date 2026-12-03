@@ -48,20 +48,14 @@ export function formatTokens(n?: number): string {
   return val.toLocaleString();
 }
 
-export function formatRunTime(iso?: string, now = new Date()): { short: string; full: string } {
+export function formatRunTime(iso?: string): { short: string; full: string } {
   if (!iso) return { short: "—", full: "" };
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return { short: "—", full: iso };
   const d = new Date(ms);
+  const dateStr = d.toLocaleDateString([], { month: "short", day: "numeric" });
   const timeStr = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  const sameDay =
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate();
-  const short = sameDay
-    ? timeStr
-    : `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${timeStr}`;
-  return { short, full: d.toLocaleString() };
+  return { short: `${dateStr}, ${timeStr}`, full: d.toLocaleString() };
 }
 
 export function isLeaseExpired(sl: Slice, isSnapshot: boolean, nowMs = Date.now()): boolean {

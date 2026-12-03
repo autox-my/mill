@@ -1,0 +1,26 @@
+schema: intentgate.lock/1
+id: 01M8X0XVFQHKCSHYYSZNE5PYMW
+revision: 1
+base_ref: main
+root_intent:
+  sha256: 9989a76771453788a7a02ddb67b4c73fccb70069f0ed5bda6b53fb02aec0bbce
+  source: plan-file
+  redactions: 0
+criteria:
+  - id: C1
+    text: formatRunTime always renders short date and 24-hour time (MMM D, HH:MM) in Ledger and SliceDrawer
+    footprint:
+      - web/src/lib/format.ts
+      - internal/webui/dist/**
+ratification:
+  ratifier: git:231933685+autox-my@users.noreply.github.com
+  ratified_at: "2026-12-03T03:59:46Z"
+  method: cli-confirm
+  review_duration_ms: 28692
+plan_review:
+  status: unavailable
+  omissions: 0
+  additions: 0
+  weakenings: 0
+amendments: []
+hash: sha256:ae143b63fe89a5e9893728348902c00b3bd0c31ec32958682df95d8712799da8

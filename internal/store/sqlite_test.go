@@ -576,3 +576,62 @@ func TestQueryRuns_FiltersOrderAndPagination(t *testing.T) {
 		t.Fatalf("limit desc: got (%+v, %v)", got, err)
 	}
 }
+
+func TestStore_UpdateSliceStateReadyForHumanClearsLeaseKeepsOwner(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	seedSlice(t, st, "S-RFH")
+	t0 := time.Date(2026, 12, 4, 5, 0, 0, 0, time.UTC)
+
+	claimed, err := st.ClaimSlice(ctx, "S-RFH", "antigravity via fd", 30*time.Minute, t0)
+	if err != nil {
+		t.Fatalf("ClaimSlice: %v", err)
+	}
+	if claimed.LeaseExpiresAt == nil || claimed.Owner != "antigravity via fd" {
+		t.Fatalf("unexpected claimed slice: %+v", claimed)
+	}
+
+	// Intermediate transition to green must preserve active lease.
+	green, err := st.UpdateSliceState(ctx, "S-RFH", domain.StateGreen, domain.VerdictGreen, "", t0.Add(5*time.Minute))
+	if err != nil {
+		t.Fatalf("UpdateSliceState(green): %v", err)
+	}
+	if green.LeaseExpiresAt == nil || !green.LeaseExpiresAt.Equal(*claimed.LeaseExpiresAt) {
+		t.Fatalf("expected active lease preserved on green, got %+v", green.LeaseExpiresAt)
+	}
+
+	// Transitioning to ready_for_human clears lease_expires_at while keeping owner for attribution.
+	ready, err := st.UpdateSliceState(ctx, "S-RFH", domain.StateReadyForHuman, domain.VerdictGreen, "", t0.Add(10*time.Minute))
+	if err != nil {
+		t.Fatalf("UpdateSliceState(ready_for_human): %v", err)
+	}
+	if ready.State != domain.StateReadyForHuman {
+		t.Fatalf("got state=%q, want %q", ready.State, domain.StateReadyForHuman)
+	}
+	if ready.Owner != "antigravity via fd" {
+		t.Fatalf("expected owner attribution preserved, got %q", ready.Owner)
+	}
+	if ready.LeaseExpiresAt != nil {
+		t.Fatalf("expected LeaseExpiresAt cleared on ready_for_human, got %v", ready.LeaseExpiresAt)
+	}
+
+	persisted, err := st.GetSlice(ctx, "S-RFH")
+	if err != nil {
+		t.Fatalf("GetSlice: %v", err)
+	}
+	if persisted.Owner != "antigravity via fd" || persisted.LeaseExpiresAt != nil {
+		t.Fatalf("persisted slice mismatch: owner=%q lease_expires_at=%v", persisted.Owner, persisted.LeaseExpiresAt)
+	}
+
+	// Lease is released: renew must fail, while explicit re-claim by another owner succeeds.
+	if _, err := st.RenewLease(ctx, "S-RFH", "antigravity via fd", 30*time.Minute, t0.Add(11*time.Minute)); !errors.Is(err, domain.ErrNotLeaseOwner) {
+		t.Fatalf("expected ErrNotLeaseOwner on renew after handoff, got %v", err)
+	}
+	reclaimed, err := st.ClaimSlice(ctx, "S-RFH", "reviewer via fd", 30*time.Minute, t0.Add(12*time.Minute))
+	if err != nil {
+		t.Fatalf("expected re-claim to succeed after handoff, got %v", err)
+	}
+	if reclaimed.Owner != "reviewer via fd" || reclaimed.LeaseExpiresAt == nil {
+		t.Fatalf("unexpected reclaimed slice: %+v", reclaimed)
+	}
+}

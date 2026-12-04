@@ -88,7 +88,7 @@ export function SliceDrawer({
   const hasBranch = Boolean(slice?.branch);
   const isMerged = slice?.state === "merged";
   const isReady = slice?.state === "ready_for_human";
-  const isActivelyLeased = Boolean(slice?.owner) && !leaseExpired && !isMerged;
+  const isActivelyLeased = Boolean(slice?.owner) && Boolean(slice?.lease_expires_at) && !leaseExpired && !isMerged;
 
   const checkoutCmd = hasBranch
     ? isReady
@@ -100,11 +100,11 @@ export function SliceDrawer({
       ? `mill slice renew --id ${slice.id} --owner "$USER" --ttl 30m`
       : `mill slice claim --id ${slice.id} --owner "$USER" --ttl 30m`
     : "";
-  const leaseCmdTitle = !slice?.owner
-    ? "Claim lease"
-    : leaseExpired
-      ? "Take over expired lease"
-      : "Renew lease";
+  const leaseCmdTitle = leaseExpired
+    ? "Take over expired lease"
+    : isActivelyLeased
+      ? "Renew lease"
+      : "Claim lease";
 
   return (
     <Sheet open={Boolean(slice)} onOpenChange={(open) => !open && onClose()}>

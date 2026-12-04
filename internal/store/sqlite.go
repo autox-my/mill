@@ -582,13 +582,16 @@ func (s *Store) UpdateSliceState(ctx context.Context, id string, next domain.Sli
 			candidate = risk
 		}
 		sl.Risk = domain.MaxRisk(candidate, floor)
+		if sl.State == domain.StateReadyForHuman || sl.State == domain.StateMerged {
+			sl.LeaseExpiresAt = nil
+		}
 		if sl.State == domain.StateMerged {
 			sl.BlockReason = ""
 		}
 		sl.UpdatedAt = nowUTC
 
-		const upd = `UPDATE slices SET state = ?, last_verdict = ?, risk = ?, block_reason = ?, updated_at = ? WHERE id = ?`
-		if _, err := tx.ExecContext(ctx, upd, string(sl.State), string(sl.LastVerdict), string(sl.Risk), sl.BlockReason, formatTime(sl.UpdatedAt), sl.ID); err != nil {
+		const upd = `UPDATE slices SET state = ?, lease_expires_at = ?, last_verdict = ?, risk = ?, block_reason = ?, updated_at = ? WHERE id = ?`
+		if _, err := tx.ExecContext(ctx, upd, string(sl.State), formatOptTime(sl.LeaseExpiresAt), string(sl.LastVerdict), string(sl.Risk), sl.BlockReason, formatTime(sl.UpdatedAt), sl.ID); err != nil {
 			return fmt.Errorf("update slice state: %w", err)
 		}
 		updated = sl

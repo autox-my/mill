@@ -6,4 +6,6 @@ build/
 /mill
 .DS_Store
 .impeccable/hook.cache.json
+.taste-skill/
+*.tsbuildinfo
 web/node_modules/

@@ -37,13 +37,9 @@ func New(baseURL, token string) (*Client, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("%w: MILL_URL must be an http(s) URL", domain.ErrInvalidInput)
 	}
-	trimmedToken := strings.TrimSpace(token)
-	if trimmedToken == "" {
-		return nil, fmt.Errorf("%w: MILL_API_TOKEN is required when MILL_URL is set", domain.ErrInvalidInput)
-	}
 	return &Client{
 		baseURL:    trimmedURL,
-		token:      trimmedToken,
+		token:      strings.TrimSpace(token),
 		httpClient: &http.Client{Timeout: defaultTimeout},
 	}, nil
 }
@@ -212,7 +208,9 @@ func (c *Client) StreamEvents(ctx context.Context, afterSeq int64, sliceID, repo
 	if err != nil {
 		return fmt.Errorf("build events request: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	req.Header.Set("Accept", "text/event-stream")
 
 	streamClient := &http.Client{}
@@ -261,7 +259,9 @@ func (c *Client) doJSON(ctx context.Context, method, path string, in, out any) e
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

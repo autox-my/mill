@@ -3,6 +3,7 @@ package httpclient
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -19,9 +20,6 @@ func TestHTTPClient_RoundTripAndErrors(t *testing.T) {
 	}
 	if _, err := New("ftp://example.com", "tok"); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("bad scheme got %v, want ErrInvalidInput", err)
-	}
-	if _, err := New("https://mill.example.ts.net", ""); !errors.Is(err, domain.ErrInvalidInput) {
-		t.Fatalf("empty token got %v, want ErrInvalidInput", err)
 	}
 
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
@@ -130,5 +128,56 @@ func TestHTTPClient_RoundTripAndErrors(t *testing.T) {
 	}
 	if _, err := badClient.Stats(ctx); err == nil {
 		t.Fatal("expected unauthorized error with wrong token")
+	}
+}
+
+func TestHTTPClient_OptionalTokenOmitsAuthorizationHeader(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	// Simulate Tailscale Serve injecting Tailscale-User-Login on loopback.
+	tsHandler := httpapi.NewHandlerWithConfig(httpapi.Config{
+		Store:                 st,
+		APIToken:              "server-secret",
+		TrustTailscaleHeaders: true,
+	})
+	var sawAuthHeader string
+	tsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sawAuthHeader = r.Header.Get("Authorization")
+		r.Header.Set("Tailscale-User-Login", "dev@example.com")
+		tsHandler.ServeHTTP(w, r)
+	}))
+	defer tsSrv.Close()
+
+	c, err := New(tsSrv.URL, "")
+	if err != nil {
+		t.Fatalf("New with empty token: %v", err)
+	}
+	defer c.Close()
+
+	stats, err := c.Stats(context.Background())
+	if err != nil {
+		t.Fatalf("tokenless Stats via Tailscale auth: %v", err)
+	}
+	if stats.TotalSlices != 0 {
+		t.Fatalf("got TotalSlices=%d, want 0", stats.TotalSlices)
+	}
+	if sawAuthHeader != "" {
+		t.Fatalf("expected empty Authorization header, got %q", sawAuthHeader)
+	}
+
+	// Against a bearer-only server, tokenless client receives 401 unauthorized.
+	bearerSrv := httptest.NewServer(httpapi.NewHandler(st, "server-secret"))
+	defer bearerSrv.Close()
+	c2, err := New(bearerSrv.URL, "")
+	if err != nil {
+		t.Fatalf("New bearer-only: %v", err)
+	}
+	defer c2.Close()
+	if _, err := c2.Stats(context.Background()); err == nil {
+		t.Fatal("expected unauthorized error against bearer-only server without token")
 	}
 }

@@ -2,6 +2,16 @@
 
 Single-binary deployment of `mill` on Debian 13 LXC (`1c / 512M RAM / 8G disk`, < 50 MB RSS), exposed exclusively over Tailscale Serve (`https://mill.xantu-barb.ts.net`, serve-only, never funnel).
 
+## Quick Deploy (Repeatable Upgrade)
+
+From the repo root on your workstation, run the one-command deploy script (builds the web UI, cross-compiles `linux/amd64`, installs & restarts `mill.service` on CT 122, and verifies the live HTTPS endpoints):
+
+```sh
+bash deploy/proxmox/deploy.sh
+```
+
+Override defaults with `MILL_DEPLOY_HOST` / `MILL_LIVE_URL` if needed.
+
 ## 1. Build Linux Binary (from Mac)
 
 ```sh

@@ -49,4 +49,4 @@ Before finishing any task:
 - **Be Empirical (Prove Every Slice):** Never claim a slice/task is done from static inspection, build success, or partial greps alone—prove it empirically against the real runtime surface before reporting completion:
   - **UI / Web changes:** Exercise the actual rendered page (local `mill serve` and/or live URL) in a headless browser, verify HTTP 200 + MIME types on HTML and every JS/CSS asset, confirm zero unexpected console/network errors, and visually inspect a screenshot (including edge cases like long branches/notes and red runs).
   - **API / CLI / Webhook / MCP changes:** Execute the real binary/endpoint end-to-end against realistic payloads and verify exact status codes, headers, and persisted state.
-  - **Deploys:** Verify the live endpoint responds end-to-end after restart (never just `systemctl is-active` or HTML grep).
+  - **Deploys:** Verify the live endpoint responds end-to-end after restart (never just `systemctl is-active` or HTML grep). When asked to ship or deploy `mill`, push `main` and run `bash deploy/proxmox/deploy.sh` (see `deploy/proxmox/README.md`).

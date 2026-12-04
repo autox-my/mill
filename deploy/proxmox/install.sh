@@ -32,7 +32,8 @@ if [ ! -f /var/lib/mill/mill.db ]; then
 fi
 
 systemctl daemon-reload
-systemctl enable --now mill.service
+systemctl enable mill.service
+systemctl restart mill.service
 
 if command -v tailscale >/dev/null 2>&1 && tailscale status >/dev/null 2>&1; then
   tailscale serve --bg 127.0.0.1:8080

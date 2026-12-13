@@ -49,7 +49,7 @@ All colors, typography, and radii live in `:root` custom properties. Never intro
 
 ## Cross-Layer Contract & Enum Parity
 
-Producer (`internal/domain/slice.go`) and consumer (`internal/webui/static/app.js`, `internal/httpapi`, `internal/mcp`) must remain in strict parity:
+Producer (`internal/domain/slice.go`) and consumer (`web/src/types/mill.ts`, `internal/httpapi`, `internal/mcp`) must remain in strict parity:
 
 | Domain Type | Allowed Values | UI Mapping |
 |---|---|---|

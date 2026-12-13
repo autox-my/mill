@@ -45,7 +45,7 @@ Unlike agent-specific dashboards or heavy workflow orchestrators, `mill` is a si
 ## Evidence on Hand
 
 - Product documentation and CLI/API usage in `README.md`.
-- Embedded dashboard implementation in `internal/webui/webui.go` and `internal/webui/static/` (`index.html`, `app.css`, `app.js`).
+- Embedded dashboard implementation in `internal/webui/webui.go` and `web/src/` (compiled to `internal/webui/dist/`).
 - Architecture and feature plans in `docs/plans/` and requirements/decisions in `claims/` and `decisions/`.
 - Deployment guide in `deploy/proxmox/README.md` and CI workflow in `.github/workflows/ci.yml`.
 - **Absences (do not fabricate):** No customer testimonials, user counts, third-party case studies, pricing tiers, or external press/benchmarks exist.

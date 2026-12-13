@@ -5,7 +5,7 @@ description: Verify internal/webui changes end-to-end by booting mill serve on a
 
 # UI Verification (`ui-verification`)
 
-Use this workflow whenever modifying `internal/webui` (`index.html`, `app.js`, `app.css`, `webui.go`) or API fields rendered by the dashboard.
+Use this workflow whenever modifying `web/src/` or `internal/webui` (`dist/*`, `webui.go`) or API fields rendered by the dashboard.
 
 ## 1. Boot an Isolated Server & Seed Representative Data
 
@@ -52,6 +52,6 @@ Before wrapping up, inspect `mill improve --report-only` on the local or live le
 ## Gotchas
 
 - **Initial `401` on `/auth/session`:** On first load without a session cookie, `boot()` calls `GET /auth/session` which intentionally returns HTTP `401` to trigger `showLogin()`. Do not treat that pre-login `401` as a runtime regression; verify zero `4xx`/`5xx` responses *after* login.
-- **Unauthenticated static shell:** `internal/webui` embeds `static/*` via `//go:embed static/*`. Always rebuild the binary (or restart `go run`) after editing `index.html`, `app.js`, or `app.css`, and test with cache disabled so stale assets do not mask regressions.
+- **Unauthenticated static shell:** `internal/webui` embeds `dist/*` via `//go:embed dist/*`. Always run `npm --prefix web run build` and rebuild the binary (or restart `go run`) after editing `web/src/`, and test with cache disabled so stale assets do not mask regressions.
 - **SameSite=Strict & HTTP local testing:** `handleAuthLogin` sets `SameSite=Strict` and `Secure` only when TLS / `X-Forwarded-Proto: https` is present, so `http://127.0.0.1:18080` works in local browsers without HTTPS.
 - **Card sorting & DOM order:** `Ready for human` sorting happens client-side in `renderBoard()` via `riskRank(b.risk) - riskRank(a.risk)` while preserving server creation order for ties.

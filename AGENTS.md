@@ -31,7 +31,7 @@ criteria:
     footprint: ["<repo-relative glob>"]
 ```
 
-Write the plan to a file, then ask the human to run `intentgate lock --from-plan <file>` before you change code.
+Write your plan (ending in that block) to a file, run `intentgate hook antigravity ratify-question <file>`, and ask that exact question with `ask_question`; choosing `Ratify` writes the intent lock.
 <!-- intentgate:end -->
 
 ## mill Craft & Standards

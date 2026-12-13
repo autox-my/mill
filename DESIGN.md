@@ -41,8 +41,8 @@ All colors, typography, and radii live in `:root` custom properties. Never intro
 ## Components (`web/src/components/`)
 
 - **Primitives (`ui/`):** Radix-backed `Select`, `Popover`, `Sheet` (centered floating Slice Card modal), `Button` (`primary` / `ghost` / `danger`, `4px` radius), `RiskBadge` / `VerdictBadge`, and zero-dep `NumberTicker`.
-- **Board (`BoardView.tsx`):** Single unified toolbar row (bordered `ExcPill` triage filters + repo/search), hairline-divided 3-column left-to-right Kanban (`In progress` → `Verify & review` → `Ready for human`, highlighted only when non-empty), and auto-expanding collapsible `Backlog`/`Merged` tabular drawers.
-- **Slice Card (`SliceDrawer.tsx`):** Centered floating modal (`max-w-[740px]`), stacked non-exclusive alert rows (`blocked`, `high risk`, `expired lease`), icon-led metadata (empty rows hidden), and lease-aware `CommandRow` bench (`Claim` / `Renew` / `Take over`).
+- **Board (`BoardView.tsx`):** Single unified toolbar row (bordered `ExcPill` triage filters + repo/search), compact hairline-divided **Factory Pulse** strip (single-source **Clean Pass Rate 7d** + 1-line takeaway & next-action jump + **7-Day Run Heatmap**, transparently scoped `7d · all repos` when repo-filtered), hairline-divided 3-column left-to-right Kanban (`In progress` → `Verify & review` → `Ready for human`, highlighted only when non-empty, with a calm **Inbox Zero · N slices merged this week** recap card when clear), and auto-expanding collapsible `Backlog`/`Merged` tabular drawers. `SliceCard` keeps verbose claims, run logs, and raw evidence off the card face (drill-down only).
+- **Slice Card (`SliceDrawer.tsx`):** Centered floating modal (`max-w-[740px]`), stacked non-exclusive alert rows (`blocked`, `high risk`, `expired lease`), subtle inline read-only **"Why did this stall?"** diagnostic trigger (`GET /slices/{id}/diagnosis`, zero persistent chat sidebar), icon-led metadata (empty rows hidden), and lease-aware `CommandRow` bench (`Claim` / `Renew` / `Take over`).
 - **Ledger & Hotspots (`LedgerView.tsx`, `HotspotsView.tsx`):** Hairline-divided full-width tables (`Exceptions only` toggle on Ledger; KPI band → `Recurring failure patterns` → `Model & harness telemetry` → `Hotspot slices` on Hotspots).
 
 ---
@@ -68,7 +68,7 @@ Producer (`internal/domain/slice.go`) and consumer (`internal/webui/static/app.j
 
 1. **Never hardcode personal or single-vendor defaults** (`--owner claude@mac`, personal Tailscale domains, or hardcoded local DB paths in code/UI).
 2. **Never ship dishonest states** (`"All clear"` when filters hide slices, global KPIs silently ignoring an active repo filter, silent mid-session 401 kickouts, silent `/runs?limit=N` truncation, or live `Date.now()` lease expiry math inside static MCP snapshots).
-3. **Never add decorative dashboard bloat** (hero-metric cards on the operational Board, sparklines, one-sided accent bars on rounded boxes, ad-hoc hex colors, or animation on 100+/day keyboard actions).
+3. **Never add decorative dashboard bloat** (multi-card SaaS KPI grids, sparklines, external charting libraries, persistent chat sidebars, one-sided accent bars on rounded boxes, ad-hoc hex colors, or animation on 100+/day keyboard actions). The single hairline-divided **Factory Pulse** strip (`Clean Pass Rate 7d` + 7-day heatmap + 1-line takeaway) and **Inbox Zero** recap card are the sole approved operational summary elements on the Board.
 4. **Never cross the Git governance boundary** (the Web UI must never mutate `claims/`, ratify `.intent/` locks, or bypass `internal/domain` transition rules).
 5. **Never hide terminal commands behind blind copy buttons** (show the exact command inline and ensure pasted snippets are valid in POSIX/bash/zsh—e.g. `--owner "$USER"`, never unquoted `<owner>`).
 

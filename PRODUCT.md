@@ -29,16 +29,16 @@ Unlike agent-specific dashboards or heavy workflow orchestrators, `mill` is a si
 ## Operating Context
 
 - Developers and autonomous agents coordinate work via CLI (`mill slice ...`, `mill run ...`), stdio MCP (`mill mcp`), and CI ingestion (`mill ingest`).
-- `mill serve` exposes authenticated JSON APIs (`/slices`, `/runs`, `/stats`, `/observer/report`) protected by `MILL_API_TOKEN` (`Authorization: Bearer` or `mill_session` `HttpOnly; SameSite=Strict` cookie) alongside the embedded Web UI at `GET /`.
+- `mill serve` exposes authenticated JSON APIs (`/slices`, `/slices/{id}/diagnosis`, `/runs`, `/stats`, `/observer/report`) protected by `MILL_API_TOKEN` (`Authorization: Bearer` or `mill_session` `HttpOnly; SameSite=Strict` cookie) or Tailscale Serve identity alongside the embedded Web UI at `GET /`.
+- `StatsSummary.Pulse` (`internal/domain`) provides a single-source **Clean Pass Rate (7d)** north-star metric, 7-day run heatmap, 1-line plain-English takeaway, and next-action slice pointer shared across the Web UI, `mill stats` CLI, and MCP.
 - The UI is also packaged into a single self-contained HTML document for MCP App hosts via `BoardAppHTML`.
 - Deployments include local SQLite (`.mill/mill.db`) and single-binary Debian LXC instances fronted by Tailscale Serve.
 
 ## Capabilities and Constraints
 
-- **Current Web UI:** Read-only dashboard embedded in the Go binary (`//go:embed static/*` in `internal/webui/static/`) with Login, 5-lane Slice Board with live lease countdowns, filterable Run Ledger, Slice Detail drawer (with CLI/branch copy actions), and Observer Hotspots (with 1-click Copy report JSON).
+- **Current Web UI:** Read-only React + TypeScript + Tailwind v4 dashboard compiled into `internal/webui/dist/` (`//go:embed dist/*`) with Login, hairline-divided **Factory Pulse** strip (**Clean Pass Rate 7d** + **7-Day Run Heatmap** + next-action jump), 3-lane operational Slice Board with live lease countdowns and **Inbox Zero** weekly recap card, filterable Run Ledger, Slice Detail drawer (with CLI/branch copy actions and read-only *"Why did this stall?"* inline diagnosis), and Observer Hotspots (with 1-click Copy report JSON).
 - **Governance boundary:** `mill` never mutates `claims/` or ratifies `.intent/` locks; ratification remains a human act in Git.
 - **Architecture boundary:** Pure-Go binary with zero CGO; `internal/domain` has zero external dependencies.
-- **Open for future evolution:** While the current embedded UI is zero-build-step vanilla HTML/CSS/ES modules, the project is open to introducing a separate frontend build step or external documentation/landing surfaces later.
 - **Undecided:** Whether the Web UI will add interactive write actions (such as claiming or updating slices) beyond its current read-only scope.
 
 ## Evidence on Hand

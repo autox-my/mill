@@ -460,8 +460,12 @@ func cmdStats(dbPath string, args []string, stdout, stderr io.Writer) int {
 	if *asJSON {
 		return writeJSON(stdout, stderr, summary)
 	}
-	fmt.Fprintf(stdout, "slices: %d | runs: %d (GREEN=%d, RED=%d) | amendments: %d | findings: %d | tokens: %d | cost=$%.4f | merged=%d avg_cycle=%.0fs\n",
-		summary.TotalSlices, summary.TotalRuns, summary.GreenRuns, summary.RedRuns, summary.TotalAmendments, summary.TotalFindings,
+	cleanPass := "n/a"
+	if summary.Pulse.CleanPassRate != nil {
+		cleanPass = fmt.Sprintf("%.1f%%", *summary.Pulse.CleanPassRate)
+	}
+	fmt.Fprintf(stdout, "slices: %d | runs: %d (GREEN=%d, RED=%d) | clean_pass_7d=%s | merged_7d=%d | amendments: %d | findings: %d | tokens: %d | cost=$%.4f | merged=%d avg_cycle=%.0fs\n",
+		summary.TotalSlices, summary.TotalRuns, summary.GreenRuns, summary.RedRuns, cleanPass, summary.Pulse.Merged7d, summary.TotalAmendments, summary.TotalFindings,
 		summary.TotalTokensIn+summary.TotalTokensOut, summary.TotalCostUSD, summary.CycleTime.MergedCount, summary.CycleTime.AvgSec)
 	return 0
 }

@@ -98,6 +98,7 @@ func NewHandlerWithConfig(cfg Config) http.Handler {
 	apiMux := http.NewServeMux()
 	apiMux.HandleFunc("GET /slices", s.handleListSlices)
 	apiMux.HandleFunc("GET /slices/{id}", s.handleGetSlice)
+	apiMux.HandleFunc("GET /slices/{id}/diagnosis", s.handleSliceDiagnosis)
 	apiMux.HandleFunc("POST /slices", s.handleCreateSlice)
 	apiMux.HandleFunc("POST /slices/claim-next", s.handleClaimNextSlice)
 	apiMux.HandleFunc("POST /slices/{id}/claim", s.handleClaimSlice)
@@ -607,6 +608,21 @@ func (s *server) handleStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, stats)
+}
+
+func (s *server) handleSliceDiagnosis(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	sl, err := s.store.GetSlice(r.Context(), id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	runs, err := s.store.ListRuns(r.Context(), id, domain.DefaultRunLimit)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, domain.DiagnoseSlice(sl, runs, time.Now().UTC()))
 }
 
 func (s *server) handleObserverReport(w http.ResponseWriter, r *http.Request) {

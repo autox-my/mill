@@ -827,6 +827,7 @@ func (s *Store) Stats(ctx context.Context) (domain.StatsSummary, error) {
 	}
 	summary.ByModel = domain.BuildTelemetryBreakdown(runs, func(ev domain.RunEvent) string { return ev.Model })
 	summary.ByHarness = domain.BuildTelemetryBreakdown(runs, func(ev domain.RunEvent) string { return ev.Harness })
+	summary.Pulse = domain.ComputeFactoryPulse(allSlices, runs, time.Now().UTC())
 	return summary, nil
 }
 

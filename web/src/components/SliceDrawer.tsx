@@ -168,6 +168,11 @@ export function SliceDrawer({
                   <span className="font-mono text-[12px] font-medium text-[var(--accent)]">
                     {slice.id}
                   </span>
+                  {slice.kind && slice.kind !== "feature" && (
+                    <span className="rounded-[3px] border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--muted)]">
+                      {slice.kind}
+                    </span>
+                  )}
                 </div>
                 <SheetTitle
                   ref={titleRef}

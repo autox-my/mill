@@ -46,6 +46,7 @@ export function matchesSliceFilter(sl: Slice, repo: string, query: string, isSna
     sl.owner,
     sl.branch,
     sl.risk,
+    sl.kind,
     sl.state,
     formatState(sl.state),
     sl.last_verdict,
@@ -451,8 +452,15 @@ function SliceCard({
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
-        <span className="font-mono text-[12px] font-medium whitespace-nowrap text-[var(--accent)]">
-          {slice.id}
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <span className="font-mono text-[12px] font-medium whitespace-nowrap text-[var(--accent)]">
+            {slice.id}
+          </span>
+          {slice.kind && slice.kind !== "feature" && (
+            <span className="rounded-[3px] border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.2 font-mono text-[10.5px] font-normal text-[var(--muted)]">
+              {slice.kind}
+            </span>
+          )}
         </span>
         <span className="inline-flex shrink-0 items-center gap-1.5">
           {(risk === "medium" || risk === "high") && <RiskBadge risk={risk} />}

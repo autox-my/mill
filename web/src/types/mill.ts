@@ -12,6 +12,8 @@ export type Verdict = "pending" | "GREEN" | "RED" | "UNDECIDABLE";
 
 export type RiskLevel = "low" | "medium" | "high";
 
+export type SliceKind = "feature" | "freshness" | "maintenance";
+
 export type ViewTab = "board" | "ledger" | "hotspots";
 
 export type QuickFilter = "" | "ready_for_human" | "high_risk" | "expired";
@@ -20,6 +22,7 @@ export interface Slice {
   id: string;
   repo: string;
   title: string;
+  kind?: SliceKind;
   claims?: string[];
   needs?: string[];
   intent_lock?: string;

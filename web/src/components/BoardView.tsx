@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as Collapsible from "@radix-ui/react-collapsible";
-import { AlertTriangle, ChevronRight, CircleDot, Clock, FolderGit2, Link2, ShieldCheck, UserCheck } from "lucide-react";
-import type { QuickFilter, Slice, SliceState } from "@/types/mill";
+import { AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, CircleDot, Clock, FolderGit2, Link2, ShieldCheck, UserCheck } from "lucide-react";
+import type { FactoryPulse, HeatmapBucket, QuickFilter, Slice, SliceState, StatsSummary } from "@/types/mill";
 import { formatLease, formatState, isLeaseExpired, plural, riskRank, urgencyRank } from "@/lib/format";
 import { RiskBadge, VerdictBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,7 @@ export function matchesSliceFilter(sl: Slice, repo: string, query: string, isSna
 
 interface BoardViewProps {
   slices: Slice[];
+  stats: StatsSummary | null;
   repoFilter: string;
   searchQuery: string;
   quickFilter: QuickFilter;
@@ -76,6 +77,7 @@ const COLD_START_CMD = 'mill slice create --id S-01 --repo org/repo --title "Boo
 
 export function BoardView({
   slices,
+  stats,
   repoFilter,
   searchQuery,
   quickFilter,
@@ -188,6 +190,16 @@ export function BoardView({
         )}
       </div>
 
+      {/* Compact hairline-divided Factory Pulse strip: Clean Pass Rate (7d) + takeaway/action + 7d Run Heatmap */}
+      {stats?.pulse && (
+        <FactoryPulseStrip
+          pulse={stats.pulse}
+          repoFilter={repoFilter}
+          sliceMap={sliceMap}
+          onOpenSlice={onOpenSlice}
+        />
+      )}
+
       {/* Cold-start onboarding hint when DB has zero slices */}
       {slices.length === 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3 text-[13px] text-[var(--muted)]">
@@ -250,13 +262,20 @@ export function BoardView({
                 <span className="font-mono text-[12px] text-[var(--muted)]">{items.length}</span>
               </div>
               {items.length === 0 ? (
-                <p className="py-3 text-[13px] text-[var(--muted)]">
-                  {hasFilters && allInLane.length > 0
-                    ? `No matching slices (${allInLane.length} hidden)`
-                    : laneDef.key === "human"
-                      ? "All clear — nothing waiting"
-                      : "No active slices"}
-                </p>
+                hasFilters && allInLane.length > 0 ? (
+                  <p className="py-3 text-[13px] text-[var(--muted)]">
+                    No matching slices ({allInLane.length} hidden)
+                  </p>
+                ) : laneDef.key === "human" && slices.length > 0 ? (
+                  <InboxZeroCard
+                    merged7d={stats?.pulse?.merged_7d ?? 0}
+                    cleanPassRate={stats?.pulse?.clean_pass_rate}
+                  />
+                ) : (
+                  <p className="py-3 text-[13px] text-[var(--muted)]">
+                    {laneDef.key === "human" ? "All clear — nothing waiting" : "No active slices"}
+                  </p>
+                )
               ) : (
                 items.map((sl) => (
                   <SliceCard
@@ -416,7 +435,7 @@ function SliceCard({
   const risk = slice.risk || "low";
   const isHighRisk = risk === "high";
   const lease = formatLease(slice, isSnapshot);
-  const metaText = [slice.repo, ...(slice.claims ?? [])].filter(Boolean).join(" · ");
+  const metaText = slice.repo;
   const unmetNeeds = (slice.needs ?? []).filter((dep) => sliceMap.get(dep)?.state !== "merged");
 
   return (
@@ -484,5 +503,185 @@ function SliceCard({
         </span>
       </div>
     </button>
+  );
+}
+
+function FactoryPulseStrip({
+  pulse,
+  repoFilter,
+  sliceMap,
+  onOpenSlice,
+}: {
+  pulse: FactoryPulse;
+  repoFilter: string;
+  sliceMap: Map<string, Slice>;
+  onOpenSlice: (sl: Slice) => void;
+}) {
+  const rate = pulse.clean_pass_rate;
+  const rateTone =
+    rate === undefined
+      ? "text-[var(--muted)]"
+      : rate >= 80
+        ? "text-[var(--green)]"
+        : rate >= 50
+          ? "text-[var(--amber)]"
+          : "text-[var(--red)]";
+
+  const statusDot =
+    pulse.status === "stalled"
+      ? "bg-[var(--red)]"
+      : pulse.status === "degraded"
+        ? "bg-[var(--amber)]"
+        : pulse.status === "healthy"
+          ? "bg-[var(--green)]"
+          : "bg-[var(--muted)]";
+
+  const nextSlice = pulse.next_action_slice_id ? sliceMap.get(pulse.next_action_slice_id) : undefined;
+  const buckets = pulse.heatmap_7d ?? [];
+
+  return (
+    <section
+      id="factory-pulse"
+      aria-label="Factory pulse"
+      className="flex flex-col gap-3 border-b border-[var(--border)] pb-3.5 lg:flex-row lg:items-center lg:justify-between lg:gap-x-6"
+    >
+      {/* Left: Single-source Clean Pass Rate (7d) + plain-English takeaway + next action */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="flex shrink-0 items-baseline gap-2">
+          <span className={cn("font-mono text-[22px] font-semibold tracking-[-0.03em] tabular-nums", rateTone)}>
+            {rate === undefined ? "—" : `${Math.round(rate)}%`}
+          </span>
+          <div className="flex flex-col leading-tight">
+            <span className="text-[11.5px] font-medium text-[var(--ink)]">
+              Clean Pass Rate
+              <span className="ml-1 font-mono text-[11px] font-normal text-[var(--muted)]">
+                {repoFilter ? "7d · all repos" : "7d"}
+              </span>
+            </span>
+            <span className="font-mono text-[11px] text-[var(--muted)]">
+              {pulse.judged_runs_7d > 0
+                ? `${pulse.clean_green_runs_7d}/${pulse.judged_runs_7d} clean`
+                : "no runs yet"}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-[var(--ink)]">
+          <span className={cn("h-2 w-2 shrink-0 rounded-full", statusDot)} aria-hidden="true" />
+          <span className="min-w-0 break-words text-[var(--muted)]">{pulse.takeaway}</span>
+          {nextSlice && (
+            <button
+              type="button"
+              onClick={() => onOpenSlice(nextSlice)}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[11.5px] font-medium text-[var(--accent)] transition-colors hover:border-[var(--accent)]"
+            >
+              <span>Open {nextSlice.id}</span>
+              <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Right: Compact 7-day Run Heatmap */}
+      {buckets.length > 0 && (
+        <div className="flex shrink-0 items-center gap-2" aria-label="7-day run activity heatmap">
+          <span className="font-mono text-[11px] text-[var(--muted)]">7d runs</span>
+          <div className="flex items-center gap-1">
+            {buckets.map((b) => (
+              <HeatmapCell
+                key={b.date}
+                bucket={b}
+                sliceMap={sliceMap}
+                onOpenSlice={onOpenSlice}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function HeatmapCell({
+  bucket,
+  sliceMap,
+  onOpenSlice,
+}: {
+  bucket: HeatmapBucket;
+  sliceMap: Map<string, Slice>;
+  onOpenSlice: (sl: Slice) => void;
+}) {
+  const total = bucket.green + bucket.red + bucket.other;
+  const target = bucket.top_slice_id ? sliceMap.get(bucket.top_slice_id) : undefined;
+  const dayNum = bucket.date.slice(8, 10);
+  const toneClass =
+    bucket.red > 0
+      ? "border-[var(--red)] bg-[var(--red-bg)] text-[var(--red)]"
+      : bucket.amendments > 0 || bucket.findings > 0 || bucket.other > 0
+        ? "border-[var(--amber)] bg-[var(--amber-bg)] text-[var(--amber)]"
+        : bucket.green > 0
+          ? "border-[var(--green)] bg-[var(--green-bg)] text-[var(--green)]"
+          : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--muted)]";
+
+  const summary =
+    total === 0
+      ? `${bucket.date}: no runs`
+      : `${bucket.date}: ${bucket.green} green, ${bucket.red} red${bucket.amendments > 0 ? `, ${bucket.amendments} amendments` : ""}${bucket.findings > 0 ? `, ${bucket.findings} findings` : ""}${target ? ` · open ${target.id}` : ""}`;
+
+  if (target) {
+    return (
+      <button
+        type="button"
+        title={summary}
+        aria-label={summary}
+        onClick={() => onOpenSlice(target)}
+        className={cn(
+          "flex h-6 w-7 cursor-pointer items-center justify-center rounded-[3px] border font-mono text-[11px] font-medium tabular-nums transition-opacity hover:opacity-85",
+          toneClass
+        )}
+      >
+        {total}
+      </button>
+    );
+  }
+
+  return (
+    <span
+      title={summary}
+      aria-label={summary}
+      className={cn(
+        "flex h-6 w-7 items-center justify-center rounded-[3px] border font-mono text-[11px] tabular-nums",
+        toneClass
+      )}
+    >
+      {total > 0 ? total : dayNum}
+    </span>
+  );
+}
+
+function InboxZeroCard({
+  merged7d,
+  cleanPassRate,
+}: {
+  merged7d: number;
+  cleanPassRate?: number;
+}) {
+  return (
+    <div
+      id="inbox-zero-card"
+      className="flex flex-col gap-1.5 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-3.5"
+    >
+      <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]">
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+        <span>Inbox Zero</span>
+      </div>
+      <p className="m-0 text-[12.5px] leading-relaxed text-[var(--muted)]">
+        Nothing waiting for human sign-off.{" "}
+        <span className="font-mono text-[var(--ink)]">
+          {plural(merged7d, "slice", "slices")} merged this week
+        </span>
+        {cleanPassRate !== undefined ? ` · ${Math.round(cleanPassRate)}% clean pass rate (7d).` : "."}
+      </p>
+    </div>
   );
 }

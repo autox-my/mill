@@ -678,6 +678,7 @@ export function App() {
               <section id="board-panel" role="tabpanel" aria-labelledby="tab-board">
                 <BoardView
                   slices={slices}
+                  stats={stats}
                   repoFilter={repoFilter}
                   searchQuery={searchQuery}
                   quickFilter={quickFilter}

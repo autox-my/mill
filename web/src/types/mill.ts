@@ -78,6 +78,44 @@ export interface CycleTimeStats {
   max_sec: number;
 }
 
+export interface HeatmapBucket {
+  date: string;
+  green: number;
+  red: number;
+  other: number;
+  amendments: number;
+  findings: number;
+  top_slice_id?: string;
+}
+
+export interface FactoryPulse {
+  window_days: number;
+  clean_pass_rate?: number;
+  clean_green_runs_7d: number;
+  judged_runs_7d: number;
+  red_runs_7d: number;
+  merged_7d: number;
+  active_in_flight: number;
+  ready_for_human: number;
+  high_risk_open: number;
+  status: "healthy" | "degraded" | "stalled" | "idle";
+  takeaway: string;
+  next_action_slice_id?: string;
+  heatmap_7d: HeatmapBucket[];
+}
+
+export interface SliceDiagnosis {
+  slice_id: string;
+  stalled: boolean;
+  summary: string;
+  signals: string[];
+  suggested_action: string;
+  red_runs: number;
+  total_amendments: number;
+  total_findings: number;
+  last_failure_phase?: string;
+}
+
 export interface StatsSummary {
   total_slices: number;
   by_state?: Record<string, number>;
@@ -90,6 +128,7 @@ export interface StatsSummary {
   cycle_time?: CycleTimeStats;
   by_model?: TelemetryBreakdown[];
   by_harness?: TelemetryBreakdown[];
+  pulse?: FactoryPulse;
 }
 
 export interface HotspotSlice {

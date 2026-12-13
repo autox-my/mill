@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Check, Clock, Copy, FileCheck2, FolderGit2, GitBranch, Link2, Lock, ShieldAlert, Terminal, X } from "lucide-react";
-import type { RunEvent, Slice } from "@/types/mill";
-import { apiFetch } from "@/lib/api";
+import { Activity, AlertTriangle, ArrowLeft, Check, Clock, Copy, FileCheck2, FolderGit2, GitBranch, Link2, Lock, ShieldAlert, Terminal, X } from "lucide-react";
+import type { RunEvent, Slice, SliceDiagnosis } from "@/types/mill";
+import { apiFetch, fetchSliceDiagnosis } from "@/lib/api";
 import { formatDuration, formatLease, formatRunTime, formatState, isLeaseExpired, plural } from "@/lib/format";
 import { RiskBadge, VerdictBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,10 @@ export function SliceDrawer({
   const [loading, setLoading] = useState(false);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [staleErr, setStaleErr] = useState<string | null>(null);
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagData, setDiagData] = useState<SliceDiagnosis | null>(null);
+  const [diagErr, setDiagErr] = useState<string | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const sliceId = slice?.id ?? null;
 
@@ -70,6 +74,9 @@ export function SliceDrawer({
   };
 
   useEffect(() => {
+    setDiagOpen(false);
+    setDiagData(null);
+    setDiagErr(null);
     if (!sliceId) return;
     void loadRuns(sliceId, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -89,6 +96,36 @@ export function SliceDrawer({
   const isMerged = slice?.state === "merged";
   const isReady = slice?.state === "ready_for_human";
   const isActivelyLeased = Boolean(slice?.owner) && Boolean(slice?.lease_expires_at) && !leaseExpired && !isMerged;
+  const hasFriction =
+    !isSnapshot &&
+    Boolean(slice) &&
+    (slice?.state === "red" ||
+      slice?.last_verdict === "RED" ||
+      Boolean(slice?.block_reason) ||
+      isHighRisk ||
+      (leaseExpired && !isMerged) ||
+      runs.some((r) => r.verdict === "RED" || r.amendments > 0 || r.footprint_findings > 0));
+
+  const toggleDiagnosis = async () => {
+    if (!slice) return;
+    if (diagOpen) {
+      setDiagOpen(false);
+      return;
+    }
+    setDiagOpen(true);
+    if (diagData && diagData.slice_id === slice.id) return;
+    setDiagLoading(true);
+    setDiagErr(null);
+    try {
+      const data = await fetchSliceDiagnosis(slice.id);
+      setDiagData(data);
+      onAnnounce(`Loaded stall diagnosis for ${slice.id}`);
+    } catch (err) {
+      setDiagErr(err instanceof Error ? err.message : "Failed to load diagnosis");
+    } finally {
+      setDiagLoading(false);
+    }
+  };
 
   const checkoutCmd = hasBranch
     ? isReady
@@ -200,6 +237,45 @@ export function SliceDrawer({
                       <span className="min-w-0 break-words">
                         Lease expired{slice.owner ? ` (${slice.owner})` : ""} — take over or renew before continuing
                       </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Subtle read-only contextual diagnostic trigger on RED / blocked / high-friction slices */}
+              {hasFriction && (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    aria-expanded={diagOpen}
+                    onClick={() => void toggleDiagnosis()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[12px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--accent)]"
+                  >
+                    <Activity className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                    <span>{diagOpen ? "Hide stall diagnosis" : "Why did this stall?"}</span>
+                  </button>
+                  {diagOpen && (
+                    <div
+                      id="slice-diagnosis-panel"
+                      className="space-y-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] p-3 text-[12.5px]"
+                    >
+                      {diagLoading && <p className="m-0 text-[var(--muted)]">Analyzing run-ledger signals…</p>}
+                      {diagErr && <p className="m-0 text-[var(--red)]">Diagnosis unavailable: {diagErr}</p>}
+                      {diagData && !diagLoading && (
+                        <>
+                          <p className="m-0 font-medium text-[var(--ink)]">{diagData.summary}</p>
+                          {diagData.signals.length > 0 && (
+                            <ul className="m-0 list-disc space-y-1 pl-4 text-[var(--muted)]">
+                              {diagData.signals.map((sig, i) => (
+                                <li key={i}>{sig}</li>
+                              ))}
+                            </ul>
+                          )}
+                          <p className="m-0 border-t border-[var(--border)] pt-2 font-mono text-[11.5px] text-[var(--muted)]">
+                            Next: <span className="text-[var(--ink)]">{diagData.suggested_action}</span>
+                          </p>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>

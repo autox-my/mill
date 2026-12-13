@@ -1,4 +1,4 @@
-import type { ObserverReport, RunEvent, Slice, StatsSummary } from "@/types/mill";
+import type { ObserverReport, RunEvent, Slice, SliceDiagnosis, StatsSummary } from "@/types/mill";
 
 export class ApiError extends Error {
   status: number;
@@ -77,4 +77,8 @@ export async function fetchAllDashboardData(): Promise<SyncResult> {
   });
 
   return out;
+}
+
+export function fetchSliceDiagnosis(sliceId: string): Promise<SliceDiagnosis> {
+  return apiFetch<SliceDiagnosis>(`/slices/${encodeURIComponent(sliceId)}/diagnosis`);
 }

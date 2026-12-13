@@ -203,6 +203,7 @@ type StatsSummary struct {
 	CycleTime           CycleTimeStats       `json:"cycle_time"`
 	ByModel             []TelemetryBreakdown `json:"by_model,omitempty"`
 	ByHarness           []TelemetryBreakdown `json:"by_harness,omitempty"`
+	Pulse               FactoryPulse         `json:"pulse"`
 }
 
 // ValidState reports whether s is a recognized slice lifecycle state.

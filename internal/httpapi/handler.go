@@ -270,6 +270,16 @@ func (s *server) handleListSlices(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	stateFilter := q.Get("state")
 	repoFilter := strings.TrimSpace(q.Get("repo"))
+	kindRaw := strings.TrimSpace(q.Get("kind"))
+	var kindFilter domain.SliceKind
+	if kindRaw != "" {
+		norm, err := domain.NormalizeKind(domain.SliceKind(kindRaw))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		kindFilter = norm
+	}
 
 	items, err := s.store.ListSlices(r.Context(), stateFilter)
 	if err != nil {
@@ -278,9 +288,13 @@ func (s *server) handleListSlices(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]domain.Slice, 0, len(items))
 	for _, sl := range items {
-		if repoFilter == "" || sl.Repo == repoFilter {
-			out = append(out, sl)
+		if repoFilter != "" && sl.Repo != repoFilter {
+			continue
 		}
+		if kindFilter != "" && sl.Kind != kindFilter {
+			continue
+		}
+		out = append(out, sl)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -294,12 +308,31 @@ func (s *server) handleGetSlice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sl)
 }
 
+func isTruthyParam(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *server) handleCreateSlice(w http.ResponseWriter, r *http.Request) {
 	var sl domain.Slice
 	if !decodeJSON(w, r, &sl) {
 		return
 	}
+	idempotent := isTruthyParam(r.URL.Query().Get("idempotent"))
 	if err := s.store.CreateSlice(r.Context(), sl); err != nil {
+		if idempotent && errors.Is(err, domain.ErrAlreadyExists) {
+			existing, getErr := s.store.GetSlice(r.Context(), sl.ID)
+			if getErr != nil {
+				writeError(w, getErr)
+				return
+			}
+			writeJSON(w, http.StatusOK, existing)
+			return
+		}
 		writeError(w, err)
 		return
 	}
@@ -349,9 +382,14 @@ func (s *server) handleLeaseOp(w http.ResponseWriter, r *http.Request, evType st
 
 type claimNextRequest struct {
 	Repo       string `json:"repo"`
+	Kind       string `json:"kind"`
 	Owner      string `json:"owner"`
 	TTLSeconds int    `json:"ttl_seconds"`
 	TTL        string `json:"ttl"`
+}
+
+type kindClaimer interface {
+	ClaimNextSliceWithKind(ctx context.Context, repo string, kind domain.SliceKind, owner string, ttl time.Duration, now time.Time) (domain.Slice, error)
 }
 
 func (s *server) handleClaimNextSlice(w http.ResponseWriter, r *http.Request) {
@@ -364,7 +402,12 @@ func (s *server) handleClaimNextSlice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	claimed, err := s.store.ClaimNextSlice(r.Context(), req.Repo, req.Owner, ttl, time.Now().UTC())
+	var claimed domain.Slice
+	if kc, ok := s.store.(kindClaimer); ok && strings.TrimSpace(req.Kind) != "" {
+		claimed, err = kc.ClaimNextSliceWithKind(r.Context(), req.Repo, domain.SliceKind(req.Kind), req.Owner, ttl, time.Now().UTC())
+	} else {
+		claimed, err = s.store.ClaimNextSlice(r.Context(), req.Repo, req.Owner, ttl, time.Now().UTC())
+	}
 	if err != nil {
 		writeError(w, err)
 		return

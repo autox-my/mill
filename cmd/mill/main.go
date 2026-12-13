@@ -186,6 +186,8 @@ func cmdSliceCreate(dbPath string, args []string, stdout, stderr io.Writer) int 
 	id := fs.String("id", "", "slice id")
 	repo := fs.String("repo", "", "repository")
 	title := fs.String("title", "", "slice title")
+	kind := fs.String("kind", "", "optional slice kind (feature, freshness, maintenance)")
+	idempotent := fs.Bool("idempotent", false, "succeed cleanly if slice id already exists")
 	claimsCSV := fs.String("claims", "", "comma-separated claim IDs")
 	needsCSV := fs.String("needs", "", "comma-separated prerequisite slice IDs")
 	branch := fs.String("branch", "", "git branch")
@@ -204,12 +206,17 @@ func cmdSliceCreate(dbPath string, args []string, stdout, stderr io.Writer) int 
 		ID:         *id,
 		Repo:       *repo,
 		Title:      *title,
+		Kind:       domain.SliceKind(*kind),
 		Claims:     splitCSV(*claimsCSV),
 		Needs:      splitCSV(*needsCSV),
 		Branch:     *branch,
 		IntentLock: *lockPath,
 	}
 	if err := st.CreateSlice(context.Background(), sl); err != nil {
+		if *idempotent && errors.Is(err, domain.ErrAlreadyExists) {
+			fmt.Fprintf(stdout, "slice %s already exists\n", sl.ID)
+			return 0
+		}
 		fmt.Fprintf(stderr, "slice create: %v\n", err)
 		return 1
 	}
@@ -220,9 +227,20 @@ func cmdSliceCreate(dbPath string, args []string, stdout, stderr io.Writer) int 
 func cmdSliceList(dbPath string, args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("slice list", stderr)
 	state := fs.String("state", "", "filter by state")
+	kind := fs.String("kind", "", "optional kind filter (feature, freshness, maintenance)")
 	asJSON := fs.Bool("json", false, "output JSON")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+
+	var kindFilter domain.SliceKind
+	if strings.TrimSpace(*kind) != "" {
+		norm, err := domain.NormalizeKind(domain.SliceKind(*kind))
+		if err != nil {
+			fmt.Fprintf(stderr, "slice list: %v\n", err)
+			return 1
+		}
+		kindFilter = norm
 	}
 
 	st, ok := openStore(dbPath, stderr)
@@ -235,6 +253,15 @@ func cmdSliceList(dbPath string, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "slice list: %v\n", err)
 		return 1
+	}
+	if kindFilter != "" {
+		filtered := make([]domain.Slice, 0, len(slices))
+		for _, sl := range slices {
+			if sl.Kind == kindFilter {
+				filtered = append(filtered, sl)
+			}
+		}
+		slices = filtered
 	}
 	if *asJSON {
 		return writeJSON(stdout, stderr, slices)
@@ -258,6 +285,7 @@ func cmdSliceLease(dbPath string, args []string, isClaim bool, stdout, stderr io
 	ttl := fs.Duration("ttl", 30*time.Minute, "lease duration")
 	next := fs.Bool("next", false, "claim the oldest ready slice (claim only)")
 	repo := fs.String("repo", "", "optional repo filter when using --next")
+	kind := fs.String("kind", "", "optional kind filter when using --next (feature, freshness, maintenance)")
 	waitDur := fs.Duration("wait", 0, "optional duration to wait for a ready slice when using --next")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -276,7 +304,7 @@ func cmdSliceLease(dbPath string, args []string, isClaim bool, stdout, stderr io
 	)
 	now := time.Now().UTC()
 	if isClaim && *next {
-		sl, err = claimNextWithWait(context.Background(), st, *repo, effOwner, *ttl, *waitDur)
+		sl, err = claimNextWithWait(context.Background(), st, *repo, domain.SliceKind(*kind), effOwner, *ttl, *waitDur)
 	} else if isClaim {
 		sl, err = st.ClaimSlice(context.Background(), *id, effOwner, *ttl, now)
 	} else {
@@ -291,8 +319,19 @@ func cmdSliceLease(dbPath string, args []string, isClaim bool, stdout, stderr io
 	return 0
 }
 
-func claimNextWithWait(ctx context.Context, st millStore, repo, owner string, ttl, waitDur time.Duration) (domain.Slice, error) {
-	sl, err := st.ClaimNextSlice(ctx, repo, owner, ttl, time.Now().UTC())
+type kindClaimer interface {
+	ClaimNextSliceWithKind(ctx context.Context, repo string, kind domain.SliceKind, owner string, ttl time.Duration, now time.Time) (domain.Slice, error)
+}
+
+func claimNextOnce(ctx context.Context, st millStore, repo string, kind domain.SliceKind, owner string, ttl time.Duration) (domain.Slice, error) {
+	if kc, ok := st.(kindClaimer); ok && strings.TrimSpace(string(kind)) != "" {
+		return kc.ClaimNextSliceWithKind(ctx, repo, kind, owner, ttl, time.Now().UTC())
+	}
+	return st.ClaimNextSlice(ctx, repo, owner, ttl, time.Now().UTC())
+}
+
+func claimNextWithWait(ctx context.Context, st millStore, repo string, kind domain.SliceKind, owner string, ttl, waitDur time.Duration) (domain.Slice, error) {
+	sl, err := claimNextOnce(ctx, st, repo, kind, owner, ttl)
 	if err == nil || !errors.Is(err, domain.ErrNoReadySlice) || waitDur <= 0 {
 		return sl, err
 	}
@@ -305,7 +344,7 @@ func claimNextWithWait(ctx context.Context, st millStore, repo, owner string, tt
 		case <-waitCtx.Done():
 			return domain.Slice{}, domain.ErrNoReadySlice
 		case <-ticker.C:
-			sl, err := st.ClaimNextSlice(waitCtx, repo, owner, ttl, time.Now().UTC())
+			sl, err := claimNextOnce(waitCtx, st, repo, kind, owner, ttl)
 			if err == nil || !errors.Is(err, domain.ErrNoReadySlice) {
 				return sl, err
 			}

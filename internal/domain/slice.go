@@ -45,6 +45,32 @@ const (
 	RiskHigh   RiskLevel = "high"
 )
 
+// SliceKind classifies the operational purpose of a work slice.
+type SliceKind string
+
+const (
+	KindFeature     SliceKind = "feature"
+	KindFreshness   SliceKind = "freshness"
+	KindMaintenance SliceKind = "maintenance"
+)
+
+// ValidKind reports whether k is a recognized slice kind.
+func ValidKind(k SliceKind) bool {
+	return k == KindFeature || k == KindFreshness || k == KindMaintenance
+}
+
+// NormalizeKind trims and validates a slice kind, defaulting empty to KindFeature.
+func NormalizeKind(k SliceKind) (SliceKind, error) {
+	cleaned := SliceKind(strings.ToLower(strings.TrimSpace(string(k))))
+	if cleaned == "" {
+		return KindFeature, nil
+	}
+	if !ValidKind(cleaned) {
+		return "", fmt.Errorf("%w: unknown kind %q (valid: feature, freshness, maintenance)", ErrInvalidInput, k)
+	}
+	return cleaned, nil
+}
+
 var (
 	ErrNotFound          = errors.New("not found")
 	ErrAlreadyExists     = errors.New("already exists")
@@ -79,6 +105,7 @@ type Slice struct {
 	ID             string     `json:"id"`
 	Repo           string     `json:"repo"`
 	Title          string     `json:"title"`
+	Kind           SliceKind  `json:"kind,omitempty"`
 	Claims         []string   `json:"claims"`
 	Needs          []string   `json:"needs,omitempty"`
 	IntentLock     string     `json:"intent_lock,omitempty"`
@@ -352,6 +379,9 @@ func ValidateSliceCreate(s Slice) error {
 	}
 	if s.Risk != "" && !ValidRisk(s.Risk) {
 		return fmt.Errorf("%w: unknown risk %q", ErrInvalidInput, s.Risk)
+	}
+	if _, err := NormalizeKind(s.Kind); err != nil {
+		return err
 	}
 	return nil
 }

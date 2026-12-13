@@ -79,11 +79,19 @@ func (c *Client) ClaimSlice(ctx context.Context, id, owner string, ttl time.Dura
 }
 
 // ClaimNextSlice atomically claims the next ready slice on the remote board.
-func (c *Client) ClaimNextSlice(ctx context.Context, repo, owner string, ttl time.Duration, _ time.Time) (domain.Slice, error) {
+func (c *Client) ClaimNextSlice(ctx context.Context, repo, owner string, ttl time.Duration, now time.Time) (domain.Slice, error) {
+	return c.ClaimNextSliceWithKind(ctx, repo, "", owner, ttl, now)
+}
+
+// ClaimNextSliceWithKind atomically claims the next ready slice matching optional repo and kind.
+func (c *Client) ClaimNextSliceWithKind(ctx context.Context, repo string, kind domain.SliceKind, owner string, ttl time.Duration, _ time.Time) (domain.Slice, error) {
 	payload := map[string]string{
 		"repo":  repo,
 		"owner": owner,
 		"ttl":   ttl.String(),
+	}
+	if strings.TrimSpace(string(kind)) != "" {
+		payload["kind"] = string(kind)
 	}
 	var out domain.Slice
 	err := c.doJSON(ctx, http.MethodPost, "/slices/claim-next", payload, &out)

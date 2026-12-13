@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS slices (
 	id TEXT PRIMARY KEY,
 	repo TEXT NOT NULL,
 	title TEXT NOT NULL,
+	kind TEXT NOT NULL DEFAULT 'feature',
 	claims_json TEXT NOT NULL DEFAULT '[]',
 	needs_json TEXT NOT NULL DEFAULT '[]',
 	intent_lock TEXT NOT NULL DEFAULT '',
@@ -148,6 +149,7 @@ func ensureSliceRiskColumn(db *sql.DB) error {
 		{"risk", `ALTER TABLE slices ADD COLUMN risk TEXT NOT NULL DEFAULT 'low'`},
 		{"needs_json", `ALTER TABLE slices ADD COLUMN needs_json TEXT NOT NULL DEFAULT '[]'`},
 		{"block_reason", `ALTER TABLE slices ADD COLUMN block_reason TEXT NOT NULL DEFAULT ''`},
+		{"kind", `ALTER TABLE slices ADD COLUMN kind TEXT NOT NULL DEFAULT 'feature'`},
 	}
 	for _, m := range migrations {
 		if cols[m.col] {
@@ -206,6 +208,11 @@ func (s *Store) CreateSlice(ctx context.Context, sl domain.Slice) error {
 		sl.LastVerdict = domain.VerdictPending
 	}
 	sl.Risk = domain.NormalizeRisk(sl.Risk)
+	kind, err := domain.NormalizeKind(sl.Kind)
+	if err != nil {
+		return err
+	}
+	sl.Kind = kind
 	sl.Needs = domain.NormalizeStringList(sl.Needs)
 	now := time.Now().UTC()
 	if sl.CreatedAt.IsZero() {
@@ -233,10 +240,10 @@ func (s *Store) CreateSlice(ctx context.Context, sl domain.Slice) error {
 			}
 		}
 		const q = `
-			INSERT INTO slices (id, repo, title, claims_json, needs_json, intent_lock, branch, state, owner, lease_expires_at, attempt, last_verdict, risk, block_reason, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			INSERT INTO slices (id, repo, title, kind, claims_json, needs_json, intent_lock, branch, state, owner, lease_expires_at, attempt, last_verdict, risk, block_reason, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		_, err := tx.ExecContext(ctx, q,
-			sl.ID, sl.Repo, sl.Title, claimsJSON, needsJSON, sl.IntentLock, sl.Branch,
+			sl.ID, sl.Repo, sl.Title, string(sl.Kind), claimsJSON, needsJSON, sl.IntentLock, sl.Branch,
 			string(sl.State), sl.Owner, formatOptTime(sl.LeaseExpiresAt), sl.Attempt,
 			string(sl.LastVerdict), string(sl.Risk), strings.TrimSpace(sl.BlockReason),
 			formatTime(sl.CreatedAt), formatTime(sl.UpdatedAt),
@@ -251,7 +258,7 @@ func (s *Store) CreateSlice(ctx context.Context, sl domain.Slice) error {
 	})
 }
 
-const sliceSelectCols = `id, repo, title, claims_json, needs_json, intent_lock, branch, state, owner, lease_expires_at, attempt, last_verdict, risk, block_reason, created_at, updated_at`
+const sliceSelectCols = `id, repo, title, kind, claims_json, needs_json, intent_lock, branch, state, owner, lease_expires_at, attempt, last_verdict, risk, block_reason, created_at, updated_at`
 
 // GetSlice fetches a slice by ID.
 func (s *Store) GetSlice(ctx context.Context, id string) (domain.Slice, error) {
@@ -374,11 +381,24 @@ func applyClaimTx(ctx context.Context, tx *sql.Tx, sl domain.Slice, owner string
 
 // ClaimNextSlice atomically claims the oldest ready slice (matching optional repo) whose dependencies are all merged.
 func (s *Store) ClaimNextSlice(ctx context.Context, repo, owner string, ttl time.Duration, now time.Time) (domain.Slice, error) {
+	return s.ClaimNextSliceWithKind(ctx, repo, "", owner, ttl, now)
+}
+
+// ClaimNextSliceWithKind atomically claims the oldest ready slice matching optional repo and optional kind.
+func (s *Store) ClaimNextSliceWithKind(ctx context.Context, repo string, kind domain.SliceKind, owner string, ttl time.Duration, now time.Time) (domain.Slice, error) {
 	if strings.TrimSpace(owner) == "" {
 		return domain.Slice{}, fmt.Errorf("%w: owner is required", domain.ErrInvalidInput)
 	}
 	if ttl <= 0 {
 		return domain.Slice{}, fmt.Errorf("%w: ttl must be positive", domain.ErrInvalidInput)
+	}
+	kindFilter := domain.SliceKind("")
+	if strings.TrimSpace(string(kind)) != "" {
+		norm, err := domain.NormalizeKind(kind)
+		if err != nil {
+			return domain.Slice{}, err
+		}
+		kindFilter = norm
 	}
 	repoFilter := strings.TrimSpace(repo)
 	nowUTC := normalizeTime(now)
@@ -406,7 +426,7 @@ func (s *Store) ClaimNextSlice(ctx context.Context, repo, owner string, ttl time
 		}
 
 		for _, sl := range ordered {
-			if !isClaimNextCandidate(sl, repoFilter, owner, nowUTC, all) {
+			if !isClaimNextCandidate(sl, repoFilter, kindFilter, owner, nowUTC, all) {
 				continue
 			}
 			claimed, err = applyClaimTx(ctx, tx, sl, owner, ttl, nowUTC)
@@ -417,8 +437,11 @@ func (s *Store) ClaimNextSlice(ctx context.Context, repo, owner string, ttl time
 	return claimed, err
 }
 
-func isClaimNextCandidate(sl domain.Slice, repoFilter, owner string, now time.Time, all map[string]domain.Slice) bool {
+func isClaimNextCandidate(sl domain.Slice, repoFilter string, kindFilter domain.SliceKind, owner string, now time.Time, all map[string]domain.Slice) bool {
 	if repoFilter != "" && sl.Repo != repoFilter {
+		return false
+	}
+	if kindFilter != "" && sl.Kind != kindFilter {
 		return false
 	}
 	if sl.State != domain.StateSpec && sl.State != domain.StateLocked && sl.State != domain.StateRed {
@@ -867,6 +890,7 @@ type scanner interface {
 func scanSlice(sc scanner) (domain.Slice, error) {
 	var (
 		sl         domain.Slice
+		kindStr    string
 		claimsJSON string
 		needsJSON  string
 		stateStr   string
@@ -877,11 +901,16 @@ func scanSlice(sc scanner) (domain.Slice, error) {
 		updatedStr string
 	)
 	err := sc.Scan(
-		&sl.ID, &sl.Repo, &sl.Title, &claimsJSON, &needsJSON, &sl.IntentLock, &sl.Branch,
+		&sl.ID, &sl.Repo, &sl.Title, &kindStr, &claimsJSON, &needsJSON, &sl.IntentLock, &sl.Branch,
 		&stateStr, &sl.Owner, &leaseStr, &sl.Attempt, &verdictStr, &riskStr, &sl.BlockReason, &createdStr, &updatedStr,
 	)
 	if err != nil {
 		return domain.Slice{}, err
+	}
+	if normKind, kerr := domain.NormalizeKind(domain.SliceKind(kindStr)); kerr == nil {
+		sl.Kind = normKind
+	} else {
+		sl.Kind = domain.KindFeature
 	}
 	sl.State = domain.SliceState(stateStr)
 	sl.LastVerdict = domain.Verdict(verdictStr)

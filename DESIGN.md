@@ -56,6 +56,7 @@ Producer (`internal/domain/slice.go`) and consumer (`internal/webui/static/app.j
 | `SliceState` | `spec`, `locked`, `claimed`, `red`, `green`, `in_review`, `ready_for_human`, `merged` | Primary lanes: `Ready for human` (`ready_for_human`), `In progress` (`claimed`, `red`), `Verify & review` (`green`, `in_review`). Secondary collapsible lanes: `Backlog` (`spec`, `locked`), `Merged` (`merged`). |
 | `Verdict` | `pending`, `GREEN`, `RED`, `UNDECIDABLE` | Suppress `pending` pill on cards; render `GREEN` (`--green`), `RED` (`--red`), `UNDECIDABLE` (`--amber`). |
 | `RiskLevel` | `low`, `medium`, `high` | Suppress `low risk` pill on cards; render `medium` (`--amber`), `high` (`--red` + full red card border/tint + drawer warning banner). |
+| `SliceKind` | `feature`, `freshness`, `maintenance` | Default `feature` (suppressed on cards for restraint); render a quiet muted micro-tag (`freshness` / `maintenance`) on non-feature `SliceCard`s and in `SliceDrawer`. |
 
 ### CLI / HTTP / MCP Contract Discipline
 - **HTTP Auth:** Bearer token (`Authorization: Bearer <MILL_API_TOKEN>`) or `HttpOnly; SameSite=Strict` `mill_session` cookie. Never conflate network/5xx errors with `401` session expiry.

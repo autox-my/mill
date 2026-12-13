@@ -30,7 +30,8 @@ Unlike agent-specific dashboards or heavy workflow orchestrators, `mill` is a si
 
 - Developers and autonomous agents coordinate work via CLI (`mill slice ...`, `mill run ...`), stdio MCP (`mill mcp`), and CI ingestion (`mill ingest`).
 - `mill serve` exposes authenticated JSON APIs (`/slices`, `/slices/{id}/diagnosis`, `/runs`, `/stats`, `/observer/report`) protected by `MILL_API_TOKEN` (`Authorization: Bearer` or `mill_session` `HttpOnly; SameSite=Strict` cookie) or Tailscale Serve identity alongside the embedded Web UI at `GET /`.
-- `StatsSummary.Pulse` (`internal/domain`) provides a single-source **Clean Pass Rate (7d)** north-star metric, 7-day run heatmap, 1-line plain-English takeaway, and next-action slice pointer shared across the Web UI, `mill stats` CLI, and MCP.
+- `StatsSummary.Pulse` (`internal/domain`) provides a single-source **Clean Pass Rate (7d)** north-star metric (excluding `freshness` audit runs so maintenance drift detection never pollutes feature-delivery health), 7-day run heatmap, 1-line plain-English takeaway, and next-action slice pointer shared across the Web UI, `mill stats` CLI, and MCP.
+- Recurring multi-repo maintenance audits (e.g., `FRESH-YYYYMM-<repo>`) are supported via `Slice.Kind` (`feature`, `freshness`, `maintenance`), idempotent slice creation (`--idempotent` / `POST /slices?idempotent=1`), and optional `kind` filtering on `claim --next` / `list`, while scheduling stays external (systemd/launchd/Automation) so `mill` remains stateless and `< 15 MB` RSS.
 - The UI is also packaged into a single self-contained HTML document for MCP App hosts via `BoardAppHTML`.
 - Deployments include local SQLite (`.mill/mill.db`) and single-binary Debian LXC instances fronted by Tailscale Serve.
 

@@ -47,6 +47,11 @@ func (s *Server) buildTools() []toolDef {
 		string(domain.RiskMedium),
 		string(domain.RiskHigh),
 	}
+	validKinds := []string{
+		string(domain.KindFeature),
+		string(domain.KindFreshness),
+		string(domain.KindMaintenance),
+	}
 	return []toolDef{
 		{
 			Name:        "create_slice",
@@ -55,6 +60,8 @@ func (s *Server) buildTools() []toolDef {
 				"slice_id":    stringProp("Unique slice identifier (e.g. S-01)"),
 				"repo":        stringProp("Repository name (e.g. autox-my/mill)"),
 				"title":       stringProp("Short imperative slice title"),
+				"kind":        enumStringProp("Optional slice kind (defaults to feature)", validKinds),
+				"idempotent":  map[string]any{"type": "boolean", "description": "If true, return the existing slice instead of failing when slice_id already exists"},
 				"claims":      stringArrayProp("Optional list of req claim IDs"),
 				"needs":       stringArrayProp("Optional list of prerequisite slice IDs that must merge first"),
 				"branch":      stringProp("Optional git branch name"),
@@ -64,9 +71,10 @@ func (s *Server) buildTools() []toolDef {
 		},
 		{
 			Name:        "list_slices",
-			Description: "List work slices on the mill board, optionally filtered by state.",
+			Description: "List work slices on the mill board, optionally filtered by state or kind.",
 			InputSchema: objectSchema(map[string]any{
 				"state": enumStringProp("Optional slice state filter", validStates),
+				"kind":  enumStringProp("Optional slice kind filter", validKinds),
 			}, nil),
 			call: s.callListSlices,
 		},
@@ -103,9 +111,10 @@ func (s *Server) buildTools() []toolDef {
 		},
 		{
 			Name:        "claim_next_slice",
-			Description: "Atomically claim the oldest ready slice (optionally filtered by repo) whose dependencies are all merged.",
+			Description: "Atomically claim the oldest ready slice (optionally filtered by repo and kind) whose dependencies are all merged.",
 			InputSchema: objectSchema(map[string]any{
 				"repo":    stringProp("Optional repository filter"),
+				"kind":    enumStringProp("Optional slice kind filter", validKinds),
 				"owner":   stringProp("Lease owner identifier"),
 				"ttl_sec": intProp("Lease TTL in seconds (defaults to 900)"),
 			}, []string{"owner"}),
@@ -225,6 +234,8 @@ func (s *Server) callCreateSlice(ctx context.Context, raw json.RawMessage) (any,
 		SliceID    string   `json:"slice_id"`
 		Repo       string   `json:"repo"`
 		Title      string   `json:"title"`
+		Kind       string   `json:"kind"`
+		Idempotent bool     `json:"idempotent"`
 		Claims     []string `json:"claims"`
 		Needs      []string `json:"needs"`
 		Branch     string   `json:"branch"`
@@ -246,12 +257,16 @@ func (s *Server) callCreateSlice(ctx context.Context, raw json.RawMessage) (any,
 		ID:         args.SliceID,
 		Repo:       args.Repo,
 		Title:      args.Title,
+		Kind:       domain.SliceKind(args.Kind),
 		Claims:     args.Claims,
 		Needs:      args.Needs,
 		Branch:     args.Branch,
 		IntentLock: args.IntentLock,
 	}
 	if err := s.store.CreateSlice(ctx, sl); err != nil {
+		if args.Idempotent && errors.Is(err, domain.ErrAlreadyExists) {
+			return s.store.GetSlice(ctx, args.SliceID)
+		}
 		return nil, err
 	}
 	return s.store.GetSlice(ctx, args.SliceID)
@@ -260,13 +275,31 @@ func (s *Server) callCreateSlice(ctx context.Context, raw json.RawMessage) (any,
 func (s *Server) callListSlices(ctx context.Context, raw json.RawMessage) (any, error) {
 	var args struct {
 		State string `json:"state"`
+		Kind  string `json:"kind"`
 	}
 	if err := decodeArgs(raw, &args); err != nil {
 		return nil, err
 	}
+	var kindFilter domain.SliceKind
+	if strings.TrimSpace(args.Kind) != "" {
+		norm, err := domain.NormalizeKind(domain.SliceKind(args.Kind))
+		if err != nil {
+			return nil, err
+		}
+		kindFilter = norm
+	}
 	slices, err := s.store.ListSlices(ctx, args.State)
 	if err != nil {
 		return nil, err
+	}
+	if kindFilter != "" {
+		filtered := make([]domain.Slice, 0, len(slices))
+		for _, sl := range slices {
+			if sl.Kind == kindFilter {
+				filtered = append(filtered, sl)
+			}
+		}
+		slices = filtered
 	}
 	if slices == nil {
 		slices = []domain.Slice{}
@@ -329,9 +362,14 @@ func (s *Server) callUpdateSlice(ctx context.Context, raw json.RawMessage) (any,
 	return s.store.UpdateSliceState(ctx, args.SliceID, domain.SliceState(args.State), domain.Verdict(args.Verdict), domain.RiskLevel(args.Risk), time.Now().UTC())
 }
 
+type kindClaimer interface {
+	ClaimNextSliceWithKind(ctx context.Context, repo string, kind domain.SliceKind, owner string, ttl time.Duration, now time.Time) (domain.Slice, error)
+}
+
 func (s *Server) callClaimNextSlice(ctx context.Context, raw json.RawMessage) (any, error) {
 	var args struct {
 		Repo   string `json:"repo"`
+		Kind   string `json:"kind"`
 		Owner  string `json:"owner"`
 		TTLSec *int   `json:"ttl_sec"`
 	}
@@ -340,6 +378,9 @@ func (s *Server) callClaimNextSlice(ctx context.Context, raw json.RawMessage) (a
 	}
 	if err := requireNonEmpty("owner", args.Owner); err != nil {
 		return nil, err
+	}
+	if kc, ok := s.store.(kindClaimer); ok && strings.TrimSpace(args.Kind) != "" {
+		return kc.ClaimNextSliceWithKind(ctx, args.Repo, domain.SliceKind(args.Kind), args.Owner, resolveTTL(args.TTLSec), time.Now().UTC())
 	}
 	return s.store.ClaimNextSlice(ctx, args.Repo, args.Owner, resolveTTL(args.TTLSec), time.Now().UTC())
 }

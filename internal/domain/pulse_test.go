@@ -145,3 +145,42 @@ func TestDiagnoseSlice_StalledAndClean(t *testing.T) {
 		t.Fatalf("expected non-stalled diagnosis for S-51, got %+v", cleanDiag)
 	}
 }
+
+func TestSliceKind_ValidationAndPulseExclusion(t *testing.T) {
+	if kind, err := domain.NormalizeKind(""); err != nil || kind != domain.KindFeature {
+		t.Fatalf("NormalizeKind('') = (%q, %v), want feature", kind, err)
+	}
+	for _, valid := range []domain.SliceKind{domain.KindFeature, domain.KindFreshness, domain.KindMaintenance} {
+		if !domain.ValidKind(valid) {
+			t.Fatalf("ValidKind(%q) = false, want true", valid)
+		}
+		if got, err := domain.NormalizeKind(valid); err != nil || got != valid {
+			t.Fatalf("NormalizeKind(%q) = (%q, %v)", valid, got, err)
+		}
+	}
+	if _, err := domain.NormalizeKind("invalid-kind"); err == nil {
+		t.Fatal("expected error for invalid kind")
+	}
+	if err := domain.ValidateSliceCreate(domain.Slice{ID: "FRESH-202612-mill", Repo: "org/mill", Title: "Audit", Kind: "bogus"}); err == nil {
+		t.Fatal("expected ValidateSliceCreate to reject bogus kind")
+	}
+
+	// Freshness slices and phase="freshness" runs must NOT pollute feature Clean Pass Rate (7d).
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	slices := []domain.Slice{
+		{ID: "S-1", Repo: "org/mill", Title: "Feature", Kind: domain.KindFeature, State: domain.StateMerged, CreatedAt: now.Add(-4 * time.Hour), UpdatedAt: now.Add(-1 * time.Hour)},
+		{ID: "FRESH-202612-mill", Repo: "org/mill", Title: "Monthly audit", Kind: domain.KindFreshness, State: domain.StateReadyForHuman, CreatedAt: now.Add(-2 * time.Hour), UpdatedAt: now.Add(-1 * time.Hour)},
+	}
+	runs := []domain.RunEvent{
+		{ID: 1, SliceID: "S-1", Phase: "verify", Verdict: domain.VerdictGreen, CreatedAt: now.Add(-2 * time.Hour)},
+		{ID: 2, SliceID: "FRESH-202612-mill", Phase: "freshness", Verdict: domain.VerdictRed, FootprintFindings: 5, CreatedAt: now.Add(-1 * time.Hour)},
+		{ID: 3, SliceID: "S-1", Phase: "freshness", Verdict: domain.VerdictRed, FootprintFindings: 3, CreatedAt: now.Add(-30 * time.Minute)},
+	}
+	pulse := domain.ComputeFactoryPulse(slices, runs, now)
+	if pulse.JudgedRuns7d != 1 || pulse.CleanGreenRuns7d != 1 || pulse.RedRuns7d != 0 {
+		t.Fatalf("freshness runs leaked into Clean Pass Rate counts: %+v", pulse)
+	}
+	if pulse.CleanPassRate == nil || *pulse.CleanPassRate != 100 {
+		t.Fatalf("CleanPassRate = %v, want 100", pulse.CleanPassRate)
+	}
+}

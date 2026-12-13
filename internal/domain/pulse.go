@@ -62,8 +62,15 @@ func ComputeFactoryPulse(slices []Slice, runs []RunEvent, now time.Time) Factory
 		Heatmap7d:  initHeatmapBuckets(windowStart),
 	}
 
+	freshnessSlices := make(map[string]bool)
+	for _, sl := range slices {
+		if sl.Kind == KindFreshness {
+			freshnessSlices[sl.ID] = true
+		}
+	}
+
 	hasStalled := tallySlicePulse(&pulse, slices, windowStart, nowUTC)
-	tallyRunPulse(&pulse, runs, windowStart)
+	tallyRunPulse(&pulse, runs, freshnessSlices, windowStart)
 
 	if pulse.JudgedRuns7d > 0 {
 		rate := math.Round(float64(pulse.CleanGreenRuns7d)*1000/float64(pulse.JudgedRuns7d)) / 10
@@ -124,12 +131,15 @@ func tallySlicePulse(pulse *FactoryPulse, slices []Slice, windowStart, now time.
 	return hasStalled
 }
 
-func tallyRunPulse(pulse *FactoryPulse, runs []RunEvent, windowStart time.Time) {
+func tallyRunPulse(pulse *FactoryPulse, runs []RunEvent, freshnessSlices map[string]bool, windowStart time.Time) {
 	dayScores := make([]map[string]int, pulseWindowDays)
 	for i := range pulseWindowDays {
 		dayScores[i] = make(map[string]int)
 	}
 	for _, ev := range runs {
+		if freshnessSlices[ev.SliceID] || strings.EqualFold(strings.TrimSpace(ev.Phase), string(KindFreshness)) {
+			continue
+		}
 		day := utcDayStart(ev.CreatedAt)
 		idx := int(day.Sub(windowStart) / (24 * time.Hour))
 		if idx < 0 || idx >= pulseWindowDays {

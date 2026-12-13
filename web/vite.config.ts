@@ -7,11 +7,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   build: {
-    outDir: path.resolve(__dirname, "../internal/webui/dist"),
+    outDir: path.resolve(import.meta.dirname, "../internal/webui/dist"),
     emptyOutDir: true,
     cssCodeSplit: false,
     rollupOptions: {

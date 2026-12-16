@@ -423,7 +423,7 @@ export function SliceDrawer({
                     className="flex items-center justify-between gap-2 rounded-[6px] border border-[var(--red)] bg-[var(--red-bg)] px-3 py-2 text-[13px] text-[var(--red)]"
                   >
                     <span>Live refresh failed ({staleErr})</span>
-                    <Button variant="ghost" size="sm" onClick={() => void loadRuns(slice.id, true)}>
+                    <Button variant="danger" size="sm" onClick={() => void loadRuns(slice.id, true)}>
                       Retry
                     </Button>
                   </div>
@@ -436,7 +436,7 @@ export function SliceDrawer({
                     <p role="alert" className="m-0 text-[13px] text-[var(--red)]">
                       Couldn&apos;t load run history ({loadErr}) — check <code className="font-mono">mill serve</code> logs or retry.
                     </p>
-                    <Button variant="ghost" size="sm" onClick={() => void loadRuns(slice.id, false)}>
+                    <Button variant="danger" size="sm" onClick={() => void loadRuns(slice.id, false)}>
                       Retry
                     </Button>
                   </div>

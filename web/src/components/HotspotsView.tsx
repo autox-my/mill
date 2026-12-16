@@ -254,7 +254,7 @@ export function HotspotsView({
                             h.slice_id
                           )}
                         </td>
-                        <td className="px-3 py-2.5 text-[13px]">{h.title || "—"}</td>
+                        <td className="max-w-[320px] break-words px-3 py-2.5 text-[13px]">{h.title || "—"}</td>
                         <td className="px-3 py-2.5 text-right font-mono text-[13px]">{h.total_runs}</td>
                         <td className={cn("px-3 py-2.5 text-right font-mono text-[13px]", h.red_runs > 0 ? "font-semibold text-[var(--red)]" : "text-[var(--muted)]")}>
                           {h.red_runs}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 
 interface NumberTickerProps {
   value: number;
@@ -47,5 +48,5 @@ export function NumberTicker({ value, format, className }: NumberTickerProps) {
   }, [value]);
 
   const rendered = format ? format(display) : String(Math.round(display));
-  return <span className={className}>{rendered}</span>;
+  return <span className={cn("tabular-nums", className)}>{rendered}</span>;
 }

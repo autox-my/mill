@@ -45,6 +45,7 @@ export function formatCost(usd: number): string {
 
 export function formatTokens(n?: number): string {
   const val = Number(n) || 0;
+  if (val <= 0) return "—";
   return val.toLocaleString();
 }
 

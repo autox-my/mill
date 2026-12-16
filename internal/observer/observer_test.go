@@ -430,3 +430,36 @@ func TestAnalyze_TelemetryAndCycleTime(t *testing.T) {
 		t.Fatalf("unexpected breakdowns in Report: models=%+v harnesses=%+v", rep.ByModel, rep.ByHarness)
 	}
 }
+
+func TestAnalyze_ExcludesFreshnessAuditFindingsFromFailurePatterns(t *testing.T) {
+	slices := []domain.Slice{
+		{ID: "FRESH-202612-MILL", Title: "Monthly freshness audit", Kind: domain.KindFreshness, State: domain.StateMerged},
+		{ID: "S-10", Title: "Feature slice", Kind: domain.KindFeature, State: domain.StateRed},
+	}
+	events := []domain.RunEvent{
+		{
+			ID:                1,
+			SliceID:           "FRESH-202612-MILL",
+			Harness:           "antigravity",
+			Phase:             "freshness",
+			Verdict:           domain.VerdictGreen,
+			FootprintFindings: 5,
+		},
+		{
+			ID:                2,
+			SliceID:           "S-10",
+			Harness:           "antigravity",
+			Phase:             "verify",
+			Verdict:           domain.VerdictRed,
+			FootprintFindings: 1,
+		},
+	}
+
+	rep := observer.AnalyzeWithSlices(events, slices)
+	if len(rep.Patterns) != 1 {
+		t.Fatalf("expected only 1 failure pattern (excluding freshness audit), got %+v", rep.Patterns)
+	}
+	if rep.Patterns[0].Key != "antigravity:verify" {
+		t.Fatalf("expected antigravity:verify pattern, got %+v", rep.Patterns[0])
+	}
+}

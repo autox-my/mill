@@ -42,6 +42,8 @@ _Generated from `web/src/index.css` by `node scripts/gen-design-docs.mjs`. Do no
 | `--amber` | `#9a3412` | `#fcd34d` |
 | `--amber-bg` | `rgba(154, 52, 18, 0.1)` | `rgba(252, 211, 77, 0.11)` |
 | `--card-top-highlight` | `none` | `inset 0 1px 0 rgba(255, 255, 255, 0.06)` |
+| `--overlay-bg` | `rgba(0, 0, 0, 0.6)` | _(inherited)_ |
+| `--sheet-shadow` | `0 32px 80px rgba(0, 0, 0, 0.55)` | _(inherited)_ |
 | `--font-sans` | `"Geist", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif` | _(inherited)_ |
 | `--font-mono` | `"Geist Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace` | _(inherited)_ |
 | `--radius` | `4px` | _(inherited)_ |

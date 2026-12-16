@@ -524,8 +524,11 @@ export function App() {
           {/* Full-bleed 52px hairline top bar */}
           <header className="border-b border-[var(--border)] bg-[var(--bg)]">
             <div className="mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
-              <div className="flex h-full min-w-0 items-center gap-2.5 sm:gap-6">
-                <span className="m-0 flex shrink-0 items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+              <div className="flex h-full min-w-0 items-center gap-2 sm:gap-6">
+                <span
+                  aria-label="mill"
+                  className="m-0 flex shrink-0 items-center gap-2 text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]"
+                >
                   <svg
                     width="16"
                     height="16"
@@ -538,13 +541,13 @@ export function App() {
                     <rect x="6.5" y="4.5" width="3" height="10" rx="0.75" fill="currentColor" opacity="0.75" />
                     <rect x="11.5" y="1.5" width="3" height="13" rx="0.75" fill="var(--accent)" />
                   </svg>
-                  <span>mill</span>
+                  <span className="hidden sm:inline">mill</span>
                 </span>
 
                 <nav
                   role="tablist"
                   aria-label="Primary views"
-                  className="flex h-full items-stretch gap-0.5 sm:gap-1"
+                  className="flex h-full min-w-0 items-stretch gap-0.5 overflow-x-auto sm:gap-1"
                 >
                   {TABS.map((tab, idx) => {
                     const active = view === tab.id;
@@ -561,7 +564,7 @@ export function App() {
                         onClick={() => setView(tab.id)}
                         onKeyDown={(e) => handleTabKeyDown(e, idx)}
                         className={cn(
-                          "relative flex cursor-pointer items-center gap-1.5 px-2 text-[12.5px] font-medium transition-colors sm:px-2.5 sm:text-[13px]",
+                          "relative flex shrink-0 cursor-pointer items-center gap-1.5 px-1.5 text-[12.5px] font-medium transition-colors sm:px-2.5 sm:text-[13px]",
                           active
                             ? "text-[var(--ink)] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[var(--accent)]"
                             : "text-[var(--muted)] hover:text-[var(--ink)]"
@@ -614,14 +617,14 @@ export function App() {
                       <span className="hidden sm:inline">{sseState === "reconnecting" ? "reconnecting" : "connecting"}</span>
                     </span>
                     <Button
-                      variant="ghost"
+                      variant="danger"
                       size="sm"
                       disabled={syncing}
                       title="Refresh now (r)"
                       onClick={() => void refreshAll(true)}
                     >
-                      <RefreshCw className={cn("h-3 w-3", syncing && "animate-spin")} />
-                      <span className="hidden sm:inline">Retry</span>
+                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                      <span className="hidden sm:inline">{syncing ? "Retrying…" : "Retry"}</span>
                     </Button>
                   </>
                 )}

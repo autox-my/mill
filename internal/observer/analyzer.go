@@ -79,7 +79,7 @@ func AnalyzeWithSlices(events []domain.RunEvent, sliceList []domain.Slice) Repor
 
 		acc := getOrCreateSliceAcc(bySlice, ev.SliceID, sliceMeta)
 		acc.add(ev)
-		recordPattern(byPattern, ev)
+		recordPattern(byPattern, ev, sliceMeta[ev.SliceID].Kind)
 	}
 
 	rep.SliceIDs = sortedKeys(bySlice)
@@ -151,9 +151,12 @@ type patternAcc struct {
 	sliceIDs map[string]bool
 }
 
-func recordPattern(m map[string]*patternAcc, ev domain.RunEvent) {
-	if ev.Verdict != domain.VerdictRed && ev.Amendments == 0 && ev.FootprintFindings == 0 {
-		return
+func recordPattern(m map[string]*patternAcc, ev domain.RunEvent, kind domain.SliceKind) {
+	if ev.Verdict != domain.VerdictRed {
+		isFreshness := kind == domain.KindFreshness || strings.EqualFold(strings.TrimSpace(ev.Phase), "freshness")
+		if isFreshness || (ev.Amendments == 0 && ev.FootprintFindings == 0) {
+			return
+		}
 	}
 	key := ev.Harness + ":" + ev.Phase
 	if ev.ReqDiffDirection != "" {

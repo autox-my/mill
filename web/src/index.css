@@ -3,7 +3,7 @@
 /*
  * mill design system — Soot & Pale Lime (design-taste-frontend, sharp devtool tokens)
  * Light mode: crisp editorial dispatch sheet
- * Dark mode: #0f0f0f soot ground, #1a1a1a surface, #ffffff ink, #dafa9c pale lime accent (<3% screen)
+ * Dark mode: #0f0f0f soot ground, #171717 surface, #f5f5f5 ink, #dafa9c pale lime accent (<3% screen)
  */
 :root {
   color-scheme: light dark;
@@ -23,6 +23,8 @@
   --amber: #9a3412;
   --amber-bg: rgba(154, 52, 18, 0.1);
   --card-top-highlight: none;
+  --overlay-bg: rgba(0, 0, 0, 0.6);
+  --sheet-shadow: 0 32px 80px rgba(0, 0, 0, 0.55);
   --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --radius: 4px;

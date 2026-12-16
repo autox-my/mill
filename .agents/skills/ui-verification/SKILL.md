@@ -43,7 +43,19 @@ Using **Playwright (`playwright-cli`)** or **Chrome DevTools MCP**:
 3. Click a card to open the **Slice Detail `<dialog>` drawer** and confirm `Merge risk` and the run timeline render cleanly.
 4. Switch between **Board**, **Ledger**, **Hotspots**, and toggle **Theme** (light/dark).
 5. Assert **zero** uncaught console errors, **zero** `4xx`/`5xx` API responses (other than the initial unauthenticated `GET /auth/session` `401` before login), and clean mobile + desktop layouts.
-6. Capture screenshots (Board + Drawer) and attach or link them in the PR description.
+6. Capture screenshots (`1440px` desktop + `390px` mobile) and publish them to the PR's **Artifacts** tab under the fixed `visual-gate` slot pinned to `HEAD`:
+
+```sh
+HEAD_SHA=$(git rev-parse HEAD)
+gh pr-artifact publish <PR_NUMBER> \
+  --name visual-gate \
+  --commit "$HEAD_SHA" \
+  --body-file visual-gate.md \
+  --attach ./desktop-1440.png \
+  --attach ./mobile-390.png
+```
+
+Then pass the returned GitHub PR Artifact URL (e.g. `https://github.com/autox-my/mill/pull/<PR>/artifacts/<N>`) in `mill` `record_run` `evidence`.
 
 ## 3. Feed Observer Findings Back into Gotchas
 

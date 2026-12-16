@@ -26,6 +26,11 @@ if need git; then
   step "gate-guard" bash scripts/gate-guard.sh
 fi
 
+if need node; then
+  step "design-docs tests" node --test scripts/gen-design-docs.test.mjs
+  step "design-docs drift" node scripts/gen-design-docs.mjs --check
+fi
+
 if need go; then
   gofiles=$(git ls-files --cached --others --exclude-standard '*.go')
   if [ -n "$gofiles" ]; then

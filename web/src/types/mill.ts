@@ -127,7 +127,11 @@ export interface StatsSummary {
   red_runs: number;
   total_amendments: number;
   total_findings: number;
+  total_tokens_in?: number;
+  total_tokens_out?: number;
   total_cost_usd: number;
+  avg_cost_per_merged_usd?: number;
+  avg_tokens_per_merged?: number;
   cycle_time?: CycleTimeStats;
   by_model?: TelemetryBreakdown[];
   by_harness?: TelemetryBreakdown[];
@@ -137,10 +141,13 @@ export interface StatsSummary {
 export interface HotspotSlice {
   slice_id: string;
   title?: string;
+  state?: SliceState;
   total_runs: number;
   red_runs: number;
   amendments: number;
   footprint_findings: number;
+  phases?: string[];
+  sample_notes?: string[];
 }
 
 export interface FailurePattern {
@@ -152,6 +159,11 @@ export interface FailurePattern {
 export interface ObserverReport {
   total_events: number;
   red_events: number;
+  total_amendments?: number;
+  total_footprint_findings?: number;
+  total_tokens?: number;
+  total_cost_usd?: number;
+  cycle_time?: CycleTimeStats;
   slice_ids: string[];
   hotspots: HotspotSlice[];
   patterns?: FailurePattern[];

@@ -16,12 +16,13 @@ import (
 
 const deliverySchemaSQL = `
 CREATE TABLE IF NOT EXISTS webhook_deliveries (
-	delivery_id TEXT PRIMARY KEY,
+	delivery_id TEXT NOT NULL,
 	source TEXT NOT NULL,
 	event_type TEXT NOT NULL DEFAULT '',
 	status TEXT NOT NULL DEFAULT '',
 	slice_id TEXT NOT NULL DEFAULT '',
-	received_at TEXT NOT NULL
+	received_at TEXT NOT NULL,
+	PRIMARY KEY (source, delivery_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_source_received
@@ -85,7 +86,62 @@ func initDeliveryDB(db *sql.DB) error {
 	if _, err := db.Exec(deliverySchemaSQL); err != nil {
 		return fmt.Errorf("apply delivery schema: %w", err)
 	}
+	if err := ensureCompositeDeliveryPK(db); err != nil {
+		return fmt.Errorf("migrate delivery primary key: %w", err)
+	}
 	return nil
+}
+
+func ensureCompositeDeliveryPK(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(webhook_deliveries)`)
+	if err != nil {
+		return err
+	}
+	pkCount := 0
+	for rows.Next() {
+		var (
+			cid     int
+			name    string
+			colType string
+			notNull int
+			dflt    sql.NullString
+			pk      int
+		)
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		if pk > 0 {
+			pkCount++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	_ = rows.Close()
+	if pkCount >= 2 {
+		return nil
+	}
+	const migrateSQL = `
+CREATE TABLE webhook_deliveries_v2 (
+	delivery_id TEXT NOT NULL,
+	source TEXT NOT NULL,
+	event_type TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL DEFAULT '',
+	slice_id TEXT NOT NULL DEFAULT '',
+	received_at TEXT NOT NULL,
+	PRIMARY KEY (source, delivery_id)
+);
+INSERT OR IGNORE INTO webhook_deliveries_v2 (delivery_id, source, event_type, status, slice_id, received_at)
+	SELECT delivery_id, source, event_type, status, slice_id, received_at FROM webhook_deliveries;
+DROP TABLE webhook_deliveries;
+ALTER TABLE webhook_deliveries_v2 RENAME TO webhook_deliveries;
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_source_received
+	ON webhook_deliveries(source, received_at DESC);
+`
+	_, err = db.Exec(migrateSQL)
+	return err
 }
 
 // Close closes the underlying SQLite database handle.
@@ -130,6 +186,12 @@ func (s *SQLiteDeliveryStore) RecordDelivery(ctx context.Context, rec DeliveryRe
 		return false, fmt.Errorf("delivery rows affected: %w", err)
 	}
 	return affected > 0, nil
+}
+
+// DeleteDelivery removes a delivery record (used to roll back deduplication on transient 5xx failures).
+func (s *SQLiteDeliveryStore) DeleteDelivery(ctx context.Context, source, deliveryID string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM webhook_deliveries WHERE source = ? AND delivery_id = ?`, source, deliveryID)
+	return err
 }
 
 // ListDeliveries returns recent webhook deliveries, optionally filtered by source.

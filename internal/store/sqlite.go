@@ -229,7 +229,7 @@ func (s *Store) CreateSlice(ctx context.Context, sl domain.Slice) error {
 	if err != nil {
 		return err
 	}
-	return s.withTx(ctx, func(tx *sql.Tx) error {
+	return s.withTx(ctx, func(tx sqlRunner) error {
 		if len(sl.Needs) > 0 {
 			all, err := loadSliceMapTx(ctx, tx)
 			if err != nil {
@@ -281,7 +281,13 @@ func getSliceTx(ctx context.Context, q queryRower, id string) (domain.Slice, err
 	return sl, nil
 }
 
-func loadSliceMapTx(ctx context.Context, tx *sql.Tx) (map[string]domain.Slice, error) {
+type sqlRunner interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func loadSliceMapTx(ctx context.Context, tx sqlRunner) (map[string]domain.Slice, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT `+sliceSelectCols+` FROM slices ORDER BY created_at ASC, id ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("load slice map: %w", err)
@@ -336,10 +342,13 @@ func (s *Store) ClaimSlice(ctx context.Context, id, owner string, ttl time.Durat
 	nowUTC := normalizeTime(now)
 	var updated domain.Slice
 
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	err := s.withTx(ctx, func(tx sqlRunner) error {
 		sl, err := getSliceTx(ctx, tx, id)
 		if err != nil {
 			return err
+		}
+		if sl.State == domain.StateMerged {
+			return fmt.Errorf("%w: cannot claim terminal merged slice %s", domain.ErrInvalidTransition, sl.ID)
 		}
 		if len(sl.Needs) > 0 {
 			all, err := loadSliceMapTx(ctx, tx)
@@ -359,9 +368,9 @@ func (s *Store) ClaimSlice(ctx context.Context, id, owner string, ttl time.Durat
 	return updated, err
 }
 
-func applyClaimTx(ctx context.Context, tx *sql.Tx, sl domain.Slice, owner string, ttl time.Duration, nowUTC time.Time) (domain.Slice, error) {
+func applyClaimTx(ctx context.Context, tx sqlRunner, sl domain.Slice, owner string, ttl time.Duration, nowUTC time.Time) (domain.Slice, error) {
 	nextState := sl.State
-	if sl.State == domain.StateSpec || sl.State == domain.StateLocked {
+	if sl.State == domain.StateSpec || sl.State == domain.StateLocked || sl.State == domain.StateReadyForHuman {
 		nextState = domain.StateClaimed
 	}
 	exp := nowUTC.Add(ttl)
@@ -404,7 +413,7 @@ func (s *Store) ClaimNextSliceWithKind(ctx context.Context, repo string, kind do
 	nowUTC := normalizeTime(now)
 	var claimed domain.Slice
 
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	err := s.withTx(ctx, func(tx sqlRunner) error {
 		rows, err := tx.QueryContext(ctx, `SELECT `+sliceSelectCols+` FROM slices ORDER BY created_at ASC, id ASC`)
 		if err != nil {
 			return fmt.Errorf("list candidate slices: %w", err)
@@ -466,7 +475,7 @@ func (s *Store) SetSliceNeeds(ctx context.Context, id string, needs []string, no
 	nowUTC := normalizeTime(now)
 	var updated domain.Slice
 
-	err = s.withTx(ctx, func(tx *sql.Tx) error {
+	err = s.withTx(ctx, func(tx sqlRunner) error {
 		all, err := loadSliceMapTx(ctx, tx)
 		if err != nil {
 			return err
@@ -474,6 +483,9 @@ func (s *Store) SetSliceNeeds(ctx context.Context, id string, needs []string, no
 		sl, ok := all[id]
 		if !ok {
 			return fmt.Errorf("%w: slice %s", domain.ErrNotFound, id)
+		}
+		if sl.State == domain.StateMerged {
+			return fmt.Errorf("%w: cannot modify dependencies of merged slice %s", domain.ErrInvalidTransition, id)
 		}
 		if err := domain.ValidateNeeds(id, cleaned, all); err != nil {
 			return err
@@ -501,7 +513,7 @@ func (s *Store) BlockSlice(ctx context.Context, id, owner, reason string, now ti
 	nowUTC := normalizeTime(now)
 	var updated domain.Slice
 
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	err := s.withTx(ctx, func(tx sqlRunner) error {
 		sl, err := getSliceTx(ctx, tx, id)
 		if err != nil {
 			return err
@@ -509,7 +521,7 @@ func (s *Store) BlockSlice(ctx context.Context, id, owner, reason string, now ti
 		if !domain.CanBlockFrom(sl.State) {
 			return fmt.Errorf("%w: cannot block slice in state %s", domain.ErrInvalidTransition, sl.State)
 		}
-		if owner != "" && hasActiveOtherLease(sl, owner, nowUTC) {
+		if hasActiveLease(sl, nowUTC) && (strings.TrimSpace(owner) == "" || sl.Owner != owner) {
 			return fmt.Errorf("%w: held by %s", domain.ErrNotLeaseOwner, sl.Owner)
 		}
 		sl.Owner = ""
@@ -535,7 +547,7 @@ func (s *Store) RenewLease(ctx context.Context, id, owner string, ttl time.Durat
 	nowUTC := normalizeTime(now)
 	var updated domain.Slice
 
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	err := s.withTx(ctx, func(tx sqlRunner) error {
 		sl, err := getSliceTx(ctx, tx, id)
 		if err != nil {
 			return err
@@ -582,14 +594,15 @@ func (s *Store) UpdateSliceState(ctx context.Context, id string, next domain.Sli
 	nowUTC := normalizeTime(now)
 	var updated domain.Slice
 
-	err := s.withTx(ctx, func(tx *sql.Tx) error {
+	err := s.withTx(ctx, func(tx sqlRunner) error {
 		sl, err := getSliceTx(ctx, tx, id)
 		if err != nil {
 			return err
 		}
+		prevState := sl.State
 		if next != "" {
-			if !domain.ValidTransition(sl.State, next) {
-				return domain.InvalidTransitionError(sl.State, next)
+			if err := validateTransitionGuards(ctx, tx, sl, next, nowUTC); err != nil {
+				return err
 			}
 			sl.State = next
 		}
@@ -608,7 +621,7 @@ func (s *Store) UpdateSliceState(ctx context.Context, id string, next domain.Sli
 		if sl.State == domain.StateReadyForHuman || sl.State == domain.StateMerged {
 			sl.LeaseExpiresAt = nil
 		}
-		if sl.State == domain.StateMerged {
+		if sl.State == domain.StateMerged || (prevState == domain.StateReadyForHuman && next != "" && next != domain.StateReadyForHuman) {
 			sl.BlockReason = ""
 		}
 		sl.UpdatedAt = nowUTC
@@ -623,7 +636,26 @@ func (s *Store) UpdateSliceState(ctx context.Context, id string, next domain.Sli
 	return updated, err
 }
 
-func sliceRiskFloorTx(ctx context.Context, tx *sql.Tx, sliceID string) (domain.RiskLevel, error) {
+func validateTransitionGuards(ctx context.Context, tx sqlRunner, sl domain.Slice, next domain.SliceState, nowUTC time.Time) error {
+	if !domain.ValidTransition(sl.State, next) {
+		return domain.InvalidTransitionError(sl.State, next)
+	}
+	if sl.State == domain.StateClaimed && sl.LeaseExpiresAt != nil && !sl.LeaseExpiresAt.After(nowUTC) && next != domain.StateRed && next != domain.StateSpec {
+		return fmt.Errorf("%w: lease for %s expired at %s", domain.ErrNotLeaseOwner, sl.ID, sl.LeaseExpiresAt.Format(time.RFC3339))
+	}
+	if next == domain.StateMerged && len(sl.Needs) > 0 {
+		all, err := loadSliceMapTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if unmet := domain.UnmetNeeds(sl, all); len(unmet) > 0 {
+			return fmt.Errorf("%w: %s waits on %s", domain.ErrDepsNotMet, sl.ID, strings.Join(unmet, ", "))
+		}
+	}
+	return nil
+}
+
+func sliceRiskFloorTx(ctx context.Context, tx sqlRunner, sliceID string) (domain.RiskLevel, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT verdict, amendments, footprint_findings, req_diff_direction FROM run_events WHERE slice_id = ?`, sliceID)
 	if err != nil {
 		return domain.RiskLow, fmt.Errorf("query risk floor: %w", err)
@@ -662,7 +694,7 @@ func (s *Store) RecordRun(ctx context.Context, ev domain.RunEvent) (domain.RunEv
 		return domain.RunEvent{}, err
 	}
 
-	err = s.withTx(ctx, func(tx *sql.Tx) error {
+	err = s.withTx(ctx, func(tx sqlRunner) error {
 		sl, err := getSliceTx(ctx, tx, ev.SliceID)
 		if err != nil {
 			return err
@@ -854,19 +886,53 @@ func (s *Store) Stats(ctx context.Context) (domain.StatsSummary, error) {
 	return summary, nil
 }
 
-func (s *Store) withTx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+func (s *Store) withTx(ctx context.Context, fn func(sqlRunner) error) error {
+	conn, err := s.db.Conn(ctx)
 	if err != nil {
+		return fmt.Errorf("acquire conn: %w", err)
+	}
+	defer conn.Close()
+
+	if err := beginImmediate(ctx, conn); err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
-	if err := fn(tx); err != nil {
-		_ = tx.Rollback()
+	if err := fn(conn); err != nil {
+		_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
 		return fmt.Errorf("commit tx: %w", err)
 	}
 	return nil
+}
+
+func beginImmediate(ctx context.Context, conn *sql.Conn) error {
+	const maxRetries = 20
+	for attempt := 0; attempt < maxRetries; attempt++ {
+		_, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE")
+		if err == nil {
+			return nil
+		}
+		if !isSQLiteBusy(err) || attempt == maxRetries-1 {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(attempt+1) * 5 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
+func isSQLiteBusy(err error) bool {
+	msg := strings.ToUpper(err.Error())
+	return strings.Contains(msg, "SQLITE_BUSY") || strings.Contains(msg, "DATABASE IS LOCKED")
+}
+
+func hasActiveLease(sl domain.Slice, now time.Time) bool {
+	return sl.Owner != "" && sl.LeaseExpiresAt != nil && sl.LeaseExpiresAt.After(now)
 }
 
 func hasActiveOtherLease(sl domain.Slice, owner string, now time.Time) bool {

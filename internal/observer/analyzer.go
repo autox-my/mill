@@ -64,11 +64,14 @@ func AnalyzeWithSlices(events []domain.RunEvent, sliceList []domain.Slice) Repor
 	bySlice := make(map[string]*sliceAcc)
 	byPattern := make(map[string]*patternAcc)
 
-	rep := Report{TotalEvents: len(events)}
+	rep := Report{}
+	validEvents := make([]domain.RunEvent, 0, len(events))
 	for _, ev := range events {
 		if strings.TrimSpace(ev.SliceID) == "" {
 			continue
 		}
+		validEvents = append(validEvents, ev)
+		rep.TotalEvents++
 		if ev.Verdict == domain.VerdictRed {
 			rep.RedEvents++
 		}
@@ -86,8 +89,8 @@ func AnalyzeWithSlices(events []domain.RunEvent, sliceList []domain.Slice) Repor
 	rep.Hotspots = buildHotspots(bySlice)
 	rep.Patterns = buildPatterns(byPattern)
 	rep.CycleTime = domain.ComputeCycleTime(sliceList)
-	rep.ByModel = domain.BuildTelemetryBreakdown(events, func(ev domain.RunEvent) string { return ev.Model })
-	rep.ByHarness = domain.BuildTelemetryBreakdown(events, func(ev domain.RunEvent) string { return ev.Harness })
+	rep.ByModel = domain.BuildTelemetryBreakdown(validEvents, func(ev domain.RunEvent) string { return ev.Model })
+	rep.ByHarness = domain.BuildTelemetryBreakdown(validEvents, func(ev domain.RunEvent) string { return ev.Harness })
 	return rep
 }
 

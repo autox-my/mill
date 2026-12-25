@@ -93,6 +93,33 @@ func NewHandler(cfg Config) http.Handler {
 	return mux
 }
 
+type deliveryDeleter interface {
+	DeleteDelivery(ctx context.Context, source, deliveryID string) error
+}
+
+type statusCaptureWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusCaptureWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (s *server) releaseDelivery(ctx context.Context, env UntrustedEnvelope) {
+	if del, ok := s.deliveries.(deliveryDeleter); ok {
+		_ = del.DeleteDelivery(ctx, env.Source, env.DeliveryID)
+	}
+}
+
+func repoMatchesSlice(webhookRepo, sliceRepo string) bool {
+	wr := strings.TrimSpace(webhookRepo)
+	if wr == "" || wr == "unknown/repo" {
+		return true
+	}
+	return strings.EqualFold(wr, strings.TrimSpace(sliceRepo))
+}
 func (s *server) secretForSource(source string) (string, bool) {
 	switch source {
 	case sourceForgejo:
@@ -156,11 +183,15 @@ func (s *server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	capture := &statusCaptureWriter{ResponseWriter: w, status: http.StatusOK}
 	if source == sourceForgejo {
-		s.handleForgejoEvent(w, r, env)
-		return
+		s.handleForgejoEvent(capture, r, env)
+	} else {
+		s.handlePulseEvent(capture, r, env)
 	}
-	s.handlePulseEvent(w, r, env)
+	if capture.status >= http.StatusInternalServerError {
+		s.releaseDelivery(r.Context(), env)
+	}
 }
 
 func readLimitedBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
@@ -283,10 +314,11 @@ func (s *server) handleForgejoEvent(w http.ResponseWriter, r *http.Request, env 
 	if ref == "" {
 		ref = strings.TrimSpace(payload.PullRequest.Head.Label)
 	}
-	sliceID := ingest.ResolveSliceID("", ref)
+	sliceID, _ := ingest.ExtractSliceIDFromBranch(ref)
+	repo := SanitizeString(firstNonEmpty(payload.Repository.FullName, payload.Repository.Name), 160)
 
 	if action == "closed" && payload.PullRequest.Merged {
-		s.handleForgejoMerged(w, r, env, sliceID)
+		s.handleForgejoMerged(w, r, env, sliceID, repo)
 		return
 	}
 	if action == "opened" || action == "reopened" {
@@ -462,6 +494,14 @@ func (s *server) handleForgejoCI(w http.ResponseWriter, r *http.Request, env Unt
 	if sliceID != "" {
 		sl, err := s.store.GetSlice(r.Context(), sliceID)
 		if err == nil {
+			if !repoMatchesSlice(ev.repo, sl.Repo) {
+				writeJSON(w, http.StatusOK, map[string]string{
+					"status":      "ignored",
+					"delivery_id": env.DeliveryID,
+					"reason":      "repository mismatch",
+				})
+				return
+			}
 			s.handleForgejoCIExistingSlice(w, r, env, sl, ev)
 			return
 		}
@@ -563,6 +603,8 @@ type forgejoPushPayload struct {
 		Message string `json:"message"`
 	} `json:"commits"`
 	Repository struct {
+		FullName      string `json:"full_name"`
+		Name          string `json:"name"`
 		DefaultBranch string `json:"default_branch"`
 	} `json:"repository"`
 }
@@ -598,15 +640,17 @@ func (s *server) handleForgejoPush(w http.ResponseWriter, r *http.Request, env U
 			messages = append(messages, msg)
 		}
 	}
+	repo := SanitizeString(firstNonEmpty(payload.Repository.FullName, payload.Repository.Name), 160)
 	for _, msg := range messages {
-		sliceID := ingest.ResolveSliceID("", msg)
-		if sliceID == "" || seen[sliceID] {
-			continue
-		}
-		seen[sliceID] = true
-		merged, err := s.advanceSliceToMerged(r.Context(), sliceID, env.ReceivedAt)
-		if err == nil && merged {
-			mergedIDs = append(mergedIDs, sliceID)
+		for _, sliceID := range ingest.ExtractSliceIDsFromText(msg) {
+			if seen[sliceID] {
+				continue
+			}
+			seen[sliceID] = true
+			merged, err := s.advanceSliceToMerged(r.Context(), sliceID, repo, env.ReceivedAt)
+			if err == nil && merged {
+				mergedIDs = append(mergedIDs, sliceID)
+			}
 		}
 	}
 	if len(mergedIDs) == 0 {
@@ -620,19 +664,23 @@ func (s *server) handleForgejoPush(w http.ResponseWriter, r *http.Request, env U
 	})
 }
 
-func (s *server) advanceSliceToMerged(ctx context.Context, sliceID string, now time.Time) (bool, error) {
+func (s *server) advanceSliceToMerged(ctx context.Context, sliceID, webhookRepo string, now time.Time) (bool, error) {
 	sl, err := s.store.GetSlice(ctx, sliceID)
 	if err != nil {
 		return false, err
 	}
+	if !repoMatchesSlice(webhookRepo, sl.Repo) {
+		return false, fmt.Errorf("%w: repository %q does not match slice repo %q", domain.ErrInvalidTransition, webhookRepo, sl.Repo)
+	}
 	if sl.State == domain.StateMerged {
 		return false, nil
 	}
+	if strings.TrimSpace(sl.BlockReason) != "" {
+		return false, fmt.Errorf("%w: slice %s is blocked (%s)", domain.ErrInvalidTransition, sl.ID, sl.BlockReason)
+	}
 	var path []domain.SliceState
 	switch sl.State {
-	case domain.StateSpec, domain.StateLocked:
-		path = []domain.SliceState{domain.StateClaimed, domain.StateGreen, domain.StateMerged}
-	case domain.StateClaimed, domain.StateRed:
+	case domain.StateClaimed:
 		path = []domain.SliceState{domain.StateGreen, domain.StateMerged}
 	case domain.StateGreen, domain.StateInReview, domain.StateReadyForHuman:
 		path = []domain.SliceState{domain.StateMerged}
@@ -651,14 +699,14 @@ func (s *server) advanceSliceToMerged(ctx context.Context, sliceID string, now t
 	return true, nil
 }
 
-func (s *server) handleForgejoMerged(w http.ResponseWriter, r *http.Request, env UntrustedEnvelope, sliceID string) {
+func (s *server) handleForgejoMerged(w http.ResponseWriter, r *http.Request, env UntrustedEnvelope, sliceID, webhookRepo string) {
 	if sliceID == "" {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ignored", "delivery_id": env.DeliveryID})
 		return
 	}
-	merged, err := s.advanceSliceToMerged(r.Context(), sliceID, env.ReceivedAt)
+	merged, err := s.advanceSliceToMerged(r.Context(), sliceID, webhookRepo, env.ReceivedAt)
 	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalidTransition) {
+		if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalidTransition) || errors.Is(err, domain.ErrDepsNotMet) {
 			writeJSON(w, http.StatusOK, map[string]string{
 				"status":      "ignored",
 				"delivery_id": env.DeliveryID,

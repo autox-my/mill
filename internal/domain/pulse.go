@@ -77,9 +77,10 @@ func ComputeFactoryPulse(slices []Slice, runs []RunEvent, now time.Time) Factory
 		pulse.CleanPassRate = &rate
 	}
 
-	pulse.NextActionSliceID = pickNextActionSlice(slices, nowUTC)
+	nextID, nextIsHighRisk := pickNextActionSlice(slices, nowUTC)
+	pulse.NextActionSliceID = nextID
 	pulse.Status = classifyPulseStatus(pulse, hasStalled)
-	pulse.Takeaway = buildPulseTakeaway(pulse, hasStalled)
+	pulse.Takeaway = buildPulseTakeaway(pulse, hasStalled, nextIsHighRisk)
 	return pulse
 }
 
@@ -111,7 +112,7 @@ func tallySlicePulse(pulse *FactoryPulse, slices []Slice, windowStart, now time.
 	hasStalled := false
 	for _, sl := range slices {
 		if sl.State == StateMerged {
-			if !sl.UpdatedAt.Before(windowStart) {
+			if !sl.UpdatedAt.Before(windowStart) && !sl.UpdatedAt.After(now) {
 				pulse.Merged7d++
 			}
 			continue
@@ -213,7 +214,7 @@ func sliceActionPriority(sl Slice, now time.Time) int {
 	return 0
 }
 
-func pickNextActionSlice(slices []Slice, now time.Time) string {
+func pickNextActionSlice(slices []Slice, now time.Time) (string, bool) {
 	var candidates []Slice
 	for _, sl := range slices {
 		if sliceActionPriority(sl, now) > 0 {
@@ -221,7 +222,7 @@ func pickNextActionSlice(slices []Slice, now time.Time) string {
 		}
 	}
 	if len(candidates) == 0 {
-		return ""
+		return "", false
 	}
 	sort.Slice(candidates, func(i, j int) bool {
 		pi := sliceActionPriority(candidates[i], now)
@@ -234,7 +235,7 @@ func pickNextActionSlice(slices []Slice, now time.Time) string {
 		}
 		return candidates[i].ID < candidates[j].ID
 	})
-	return candidates[0].ID
+	return candidates[0].ID, candidates[0].Risk == RiskHigh
 }
 
 func classifyPulseStatus(p FactoryPulse, hasStalled bool) string {
@@ -250,13 +251,13 @@ func classifyPulseStatus(p FactoryPulse, hasStalled bool) string {
 	return "idle"
 }
 
-func buildPulseTakeaway(p FactoryPulse, hasStalled bool) string {
+func buildPulseTakeaway(p FactoryPulse, hasStalled, nextIsHighRisk bool) string {
 	if p.ReadyForHuman > 0 {
 		noun := "slices"
 		if p.ReadyForHuman == 1 {
 			noun = "slice"
 		}
-		if p.HighRiskOpen > 0 && p.NextActionSliceID != "" {
+		if nextIsHighRisk && p.NextActionSliceID != "" {
 			return fmt.Sprintf("%d %s ready for sign-off — review high-risk %s first", p.ReadyForHuman, noun, p.NextActionSliceID)
 		}
 		return fmt.Sprintf("%d %s ready for human sign-off (%s next)", p.ReadyForHuman, noun, p.NextActionSliceID)
@@ -296,13 +297,19 @@ func DiagnoseSlice(sl Slice, runs []RunEvent, now time.Time) SliceDiagnosis {
 		diag.Signals = append(diag.Signals, fmt.Sprintf("Active lease for %s expired", sl.Owner))
 	}
 
+	var (
+		lastFailureTime time.Time
+		lastFailureID   int64
+	)
 	for _, ev := range runs {
 		diag.TotalAmendments += ev.Amendments
 		diag.TotalFindings += ev.FootprintFindings
 		if ev.Verdict == VerdictRed {
 			diag.RedRuns++
-			if diag.LastFailurePhase == "" && ev.Phase != "" {
+			if ev.Phase != "" && isNewerFailure(ev, diag.LastFailurePhase, lastFailureTime, lastFailureID) {
 				diag.LastFailurePhase = ev.Phase
+				lastFailureTime = ev.CreatedAt
+				lastFailureID = ev.ID
 			}
 		}
 	}
@@ -319,9 +326,23 @@ func DiagnoseSlice(sl Slice, runs []RunEvent, now time.Time) SliceDiagnosis {
 		diag.Signals = append(diag.Signals, fmt.Sprintf("Attempt %d (multiple lease handoffs)", sl.Attempt))
 	}
 
-	diag.Stalled = len(diag.Signals) > 0 && (sl.BlockReason != "" || sl.State == StateRed || sl.LastVerdict == VerdictRed || leaseExpired || diag.RedRuns > 0 || diag.TotalAmendments > 0 || diag.TotalFindings > 0)
+	if sl.State == StateMerged {
+		diag.Stalled = false
+	} else {
+		diag.Stalled = len(diag.Signals) > 0 && (sl.BlockReason != "" || sl.State == StateRed || sl.LastVerdict == VerdictRed || leaseExpired || diag.RedRuns > 0 || diag.TotalAmendments > 0 || diag.TotalFindings > 0)
+	}
 	diag.Summary, diag.SuggestedAction = buildDiagnosisSummary(sl, diag, leaseExpired)
 	return diag
+}
+
+func isNewerFailure(ev RunEvent, currentPhase string, lastTime time.Time, lastID int64) bool {
+	if currentPhase == "" {
+		return true
+	}
+	if ev.CreatedAt.After(lastTime) {
+		return true
+	}
+	return ev.CreatedAt.Equal(lastTime) && ev.ID > lastID
 }
 
 func nonEmpty(v, fallback string) string {

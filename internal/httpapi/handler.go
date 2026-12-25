@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -86,10 +87,11 @@ func NewHandlerWithConfig(cfg Config) http.Handler {
 			allowed[trimmed] = true
 		}
 	}
+	apiToken := strings.TrimSpace(cfg.APIToken)
 	s := &server{
 		store:                 cfg.Store,
-		apiToken:              cfg.APIToken,
-		sessionDigest:         deriveSessionToken(cfg.APIToken),
+		apiToken:              apiToken,
+		sessionDigest:         deriveSessionToken(apiToken),
 		broker:                broker,
 		trustTailscaleHeaders: cfg.TrustTailscaleHeaders,
 		tailscaleAllowedUsers: allowed,
@@ -193,9 +195,14 @@ func (s *server) authMiddleware(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusServiceUnavailable, errorBody("api server is not configured"))
 			return
 		}
-		if !s.isAuthenticated(r) {
+		_, method := s.authenticate(r)
+		if method == "" {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			writeJSON(w, http.StatusUnauthorized, errorBody("unauthorized"))
+			return
+		}
+		if method == "cookie" && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			writeJSON(w, http.StatusForbidden, errorBody("session cookie is read-only; use Bearer token or Tailscale auth for mutations"))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -322,6 +329,10 @@ func (s *server) handleCreateSlice(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &sl) {
 		return
 	}
+	if err := domain.ValidateInitialState(sl.State); err != nil {
+		writeError(w, err)
+		return
+	}
 	idempotent := isTruthyParam(r.URL.Query().Get("idempotent"))
 	if err := s.store.CreateSlice(r.Context(), sl); err != nil {
 		if idempotent && errors.Is(err, domain.ErrAlreadyExists) {
@@ -403,7 +414,12 @@ func (s *server) handleClaimNextSlice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var claimed domain.Slice
-	if kc, ok := s.store.(kindClaimer); ok && strings.TrimSpace(req.Kind) != "" {
+	if strings.TrimSpace(req.Kind) != "" {
+		kc, ok := s.store.(kindClaimer)
+		if !ok {
+			writeError(w, fmt.Errorf("%w: store does not support kind filtering", domain.ErrInvalidInput))
+			return
+		}
 		claimed, err = kc.ClaimNextSliceWithKind(r.Context(), req.Repo, domain.SliceKind(req.Kind), req.Owner, ttl, time.Now().UTC())
 	} else {
 		claimed, err = s.store.ClaimNextSlice(r.Context(), req.Repo, req.Owner, ttl, time.Now().UTC())
@@ -678,6 +694,8 @@ func (s *server) handleObserverReport(w http.ResponseWriter, r *http.Request) {
 	}
 	if limit == 0 {
 		limit = 100
+	} else if limit > domain.MaxRunLimit {
+		limit = domain.MaxRunLimit
 	}
 	runs, err := s.store.ListRuns(r.Context(), sliceID, limit)
 	if err != nil {
@@ -700,7 +718,7 @@ func parseTTL(ttlSeconds int, ttlStr string) (time.Duration, error) {
 		}
 		return d, nil
 	}
-	return time.Duration(ttlSeconds) * time.Second, nil
+	return domain.ValidateTTLSeconds(ttlSeconds)
 }
 
 func parseLimit(raw string) (int, error) {
@@ -718,6 +736,21 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	dec := json.NewDecoder(r.Body)
 	if err := dec.Decode(dst); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("request body exceeds 1 MiB limit"))
+			return false
+		}
+		writeJSON(w, http.StatusBadRequest, errorBody("invalid json body"))
+		return false
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("request body exceeds 1 MiB limit"))
+			return false
+		}
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid json body"))
 		return false
 	}
@@ -725,7 +758,12 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 }
 
 func writeError(w http.ResponseWriter, err error) {
-	writeJSON(w, statusForError(err), errorBody(err.Error()))
+	status := statusForError(err)
+	if status == http.StatusInternalServerError {
+		writeJSON(w, status, errorBody("internal server error"))
+		return
+	}
+	writeJSON(w, status, errorBody(err.Error()))
 }
 
 var errorStatusMap = []struct {

@@ -1,5 +1,3 @@
-//go:build counterexample
-
 package webhooks_test
 
 import (
@@ -241,10 +239,10 @@ func TestCounterexample_PreProcessingDeliveryCommitPoisonsRetryAfterTransientErr
 
 	ctx := context.Background()
 	now := time.Now().UTC()
-	_ = st.CreateSlice(ctx, domain.Slice{ID: "S-RETRY", Repo: "autox-my/mill", Title: "Retry test"})
-	_, _ = st.ClaimSlice(ctx, "S-RETRY", "alice", 10*time.Minute, now)
-	_, _ = st.UpdateSliceState(ctx, "S-RETRY", domain.StateGreen, domain.VerdictGreen, "", now)
-	_, _ = st.UpdateSliceState(ctx, "S-RETRY", domain.StateReadyForHuman, domain.VerdictGreen, "", now)
+	_ = st.CreateSlice(ctx, domain.Slice{ID: "S-99", Repo: "autox-my/mill", Title: "Retry test"})
+	_, _ = st.ClaimSlice(ctx, "S-99", "alice", 10*time.Minute, now)
+	_, _ = st.UpdateSliceState(ctx, "S-99", domain.StateGreen, domain.VerdictGreen, "", now)
+	_, _ = st.UpdateSliceState(ctx, "S-99", domain.StateReadyForHuman, domain.VerdictGreen, "", now)
 
 	flaky := &flakyOnceStore{SliceStore: st}
 	h := webhooks.NewHandler(webhooks.Config{
@@ -255,7 +253,7 @@ func TestCounterexample_PreProcessingDeliveryCommitPoisonsRetryAfterTransientErr
 
 	payload := []byte(`{
 		"action": "closed",
-		"pull_request": {"number": 5, "title": "Merge S-RETRY", "merged": true, "head": {"ref": "feature/s-retry"}},
+		"pull_request": {"number": 5, "title": "Merge S-99", "merged": true, "head": {"ref": "feature/s-99"}},
 		"repository": {"full_name": "autox-my/mill"}
 	}`)
 
@@ -264,9 +262,9 @@ func TestCounterexample_PreProcessingDeliveryCommitPoisonsRetryAfterTransientErr
 		t.Fatalf("expected transient 500 on attempt 1, got %d", r1.Code)
 	}
 	r2 := postSignedForgejo(h, "pull_request", "del-flaky-1", payload)
-	got, _ := st.GetSlice(ctx, "S-RETRY")
+	got, _ := st.GetSlice(ctx, "S-99")
 	if got.State != domain.StateMerged {
-		t.Errorf("counterexample: retry after transient 500 was poisoned as duplicate (resp=%s) and S-RETRY stayed %s",
+		t.Errorf("counterexample: retry after transient 500 was poisoned as duplicate (resp=%s) and S-99 stayed %s",
 			bytes.TrimSpace(r2.Body.Bytes()), got.State)
 	}
 }

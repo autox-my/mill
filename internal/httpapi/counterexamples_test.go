@@ -1,5 +1,3 @@
-//go:build counterexample
-
 package httpapi_test
 
 import (
@@ -265,6 +263,21 @@ func TestCounterexample_ClaimNextWithKindSilentlyIgnoredOnMinimalStore(t *testin
 		_ = json.Unmarshal(rec.Body.Bytes(), &sl)
 		if sl.Kind != domain.KindFreshness {
 			t.Errorf("counterexample: requested kind=freshness but claimed slice %s with kind=%q", sl.ID, sl.Kind)
+		}
+	}
+}
+
+// CE-DOM-01 (HTTP ingress): POST /slices rejects non-initial states (claimed/green/ready_for_human/merged).
+func TestCounterexample_HTTPCreateSliceRejectsIllegalInitialStates(t *testing.T) {
+	h, _ := newCounterexampleAPI(t, "secret-token")
+	for _, st := range []string{"claimed", "green", "ready_for_human", "merged"} {
+		body := `{"id":"S-INIT-` + st + `","repo":"autox-my/mill","title":"Bypass","state":"` + st + `"}`
+		req := httptest.NewRequest(http.MethodPost, "/slices", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer secret-token")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("POST /slices with state=%q returned HTTP %d, want 400", st, rec.Code)
 		}
 	}
 }

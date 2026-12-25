@@ -138,7 +138,7 @@ func TestVerified_IdempotentCreateSliceDoesNotMutateExisting(t *testing.T) {
 	if r1.Code != http.StatusCreated {
 		t.Fatalf("first create: %d %s", r1.Code, r1.Body.String())
 	}
-	r2 := post(`{"id":"S-IDEM","repo":"evil/other","title":"Mutated","kind":"freshness","state":"merged"}`)
+	r2 := post(`{"id":"S-IDEM","repo":"evil/other","title":"Mutated","kind":"freshness","state":"locked"}`)
 	if r2.Code != http.StatusOK {
 		t.Fatalf("second idempotent create: %d %s", r2.Code, r2.Body.String())
 	}

@@ -1,5 +1,3 @@
-//go:build counterexample
-
 package webui_test
 
 import (

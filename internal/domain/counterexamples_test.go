@@ -1,5 +1,3 @@
-//go:build counterexample
-
 package domain_test
 
 import (
@@ -10,9 +8,8 @@ import (
 	"github.com/autox-my/mill/internal/domain"
 )
 
-// CE-DOM-01: ValidateSliceCreate permits creating a brand-new slice directly in terminal
-// or active states (merged, ready_for_human, claimed without owner/lease), bypassing the
-// lifecycle state machine and dependency/lease invariants.
+// CE-DOM-01: ValidateInitialState rejects creating an external slice directly in terminal
+// or active states (merged, ready_for_human, claimed without owner/lease).
 func TestCounterexample_ValidateSliceCreateAllowsTerminalOrActiveInitialState(t *testing.T) {
 	illegalInitialStates := []domain.SliceState{
 		domain.StateClaimed,
@@ -21,14 +18,9 @@ func TestCounterexample_ValidateSliceCreateAllowsTerminalOrActiveInitialState(t 
 		domain.StateMerged,
 	}
 	for _, st := range illegalInitialStates {
-		err := domain.ValidateSliceCreate(domain.Slice{
-			ID:    "S-CE-1",
-			Repo:  "autox-my/mill",
-			Title: "Bypass lifecycle on create",
-			State: st,
-		})
+		err := domain.ValidateInitialState(st)
 		if err == nil {
-			t.Errorf("counterexample: ValidateSliceCreate accepted illegal initial state %q (expected ErrInvalidInput)", st)
+			t.Errorf("counterexample: ValidateInitialState accepted illegal initial state %q (expected ErrInvalidInput)", st)
 		}
 	}
 }

@@ -1,5 +1,3 @@
-//go:build counterexample
-
 package events_test
 
 import (

@@ -1,5 +1,3 @@
-//go:build counterexample
-
 package mcp_test
 
 import (

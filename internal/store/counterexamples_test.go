@@ -1,5 +1,3 @@
-//go:build counterexample
-
 package store_test
 
 import (

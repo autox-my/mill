@@ -1,5 +1,3 @@
-//go:build counterexample
-
 package observer_test
 
 import (

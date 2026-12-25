@@ -49,6 +49,7 @@ jobs:
             status=0
             if node --test scripts/gen-design-docs.test.mjs; then echo "PASS design-docs tests"; else echo "FAIL design-docs tests"; status=1; fi
             if node scripts/gen-design-docs.mjs --check; then echo "PASS design-docs drift"; else echo "FAIL design-docs drift"; status=1; fi
+            if node --test scripts/size-report.test.mjs; then echo "PASS size-report tests"; else echo "FAIL size-report tests"; status=1; fi
             if [ -z "$(gofmt -l .)" ]; then echo "PASS gofmt"; else echo "FAIL gofmt"; status=1; fi
             if go vet ./...; then echo "PASS go vet"; else echo "FAIL go vet"; status=1; fi
             if go test -race -cover -count=1 ./...; then echo "PASS tests"; else echo "FAIL tests"; status=1; fi
@@ -63,6 +64,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.head_ref }}
           REPO: ${{ github.repository }}
@@ -72,6 +74,23 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
+          ROOT_DIR="$(pwd)"
+          BASE_WT=""
+          cleanup_wt() {
+            if [ -n "$BASE_WT" ] && [ -d "$BASE_WT" ]; then
+              git worktree remove --force "$BASE_WT" >/dev/null 2>&1 || rm -rf "$BASE_WT"
+            fi
+          }
+          trap cleanup_wt EXIT
+
+          if [ -f build/mill ] && [ -n "${PR_BASE:-}" ]; then
+            BASE_WT="$(mktemp -d)"
+            if git worktree add --detach "$BASE_WT" "$PR_BASE" >/dev/null 2>&1; then
+              (cd "$BASE_WT" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "${ROOT_DIR}/build/mill-base" ./cmd/mill) >/dev/null 2>&1 || rm -f build/mill-base
+            fi
+          fi
+          SIZE_LINE="$(node scripts/size-report.mjs --binary build/mill --base-binary build/mill-base --base "${PR_BASE:-}")"
+
           VERDICT="GREEN"
           if [ "$GATE_GUARD_OUTCOME" != "success" ] || [ "$CHECK_OUTCOME" != "success" ]; then
             VERDICT="RED"
@@ -97,12 +116,14 @@ jobs:
             echo "- **Verdict:** \`${VERDICT}\`"
             echo "- **Commit:** \`${HEAD_SHA}\` (\`${HEAD_REF}\`)"
             echo "- **Workflow Run:** [GitHub Actions](${RUN_URL})"
+            echo "${SIZE_LINE}"
             echo ""
             echo "| Check | Result |"
             echo "|---|---|"
             echo "| \`gate-guard\` | \`${GATE_STATUS}\` |"
             echo "| \`design-docs tests\` | \`$(step_status "design-docs tests")\` |"
             echo "| \`design-docs drift\` | \`$(step_status "design-docs drift")\` |"
+            echo "| \`size-report tests\` | \`$(step_status "size-report tests")\` |"
             echo "| \`gofmt\` | \`$(step_status "gofmt")\` |"
             echo "| \`go vet\` | \`$(step_status "go vet")\` |"
             echo "| \`go test -race -cover\` | \`$(step_status "tests")\` |"

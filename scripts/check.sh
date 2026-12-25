@@ -29,6 +29,7 @@ fi
 if need node; then
   step "design-docs tests" node --test scripts/gen-design-docs.test.mjs
   step "design-docs drift" node scripts/gen-design-docs.mjs --check
+  step "size-report tests" node --test scripts/size-report.test.mjs
 fi
 
 if need go; then

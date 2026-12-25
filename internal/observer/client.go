@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -219,25 +220,46 @@ func parseDiffHeaderPaths(line string) []string {
 		return []string{strings.TrimSpace(strings.TrimPrefix(line, "rename from "))}
 	case strings.HasPrefix(line, "rename to "):
 		return []string{strings.TrimSpace(strings.TrimPrefix(line, "rename to "))}
+	case strings.HasPrefix(line, "copy from "):
+		return []string{strings.TrimSpace(strings.TrimPrefix(line, "copy from "))}
+	case strings.HasPrefix(line, "copy to "):
+		return []string{strings.TrimSpace(strings.TrimPrefix(line, "copy to "))}
 	}
 	return nil
 }
 
+func unquoteDiffPath(raw string) string {
+	p := strings.TrimSpace(raw)
+	if idx := strings.IndexByte(p, '\t'); idx >= 0 {
+		p = strings.TrimSpace(p[:idx])
+	}
+	if len(p) >= 2 && p[0] == '"' && p[len(p)-1] == '"' {
+		if unq, err := strconv.Unquote(p); err == nil {
+			p = unq
+		} else {
+			p = strings.Trim(p, `"`)
+		}
+	}
+	return strings.TrimSpace(p)
+}
+
 func isProtectedPath(raw string) bool {
-	p := strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/")
+	p := strings.ReplaceAll(unquoteDiffPath(raw), "\\", "/")
 	if p == "" || p == "/dev/null" {
 		return false
 	}
-	p = strings.TrimPrefix(p, "a/")
-	p = strings.TrimPrefix(p, "b/")
+	if strings.HasPrefix(strings.ToLower(p), "a/") || strings.HasPrefix(strings.ToLower(p), "b/") {
+		p = p[2:]
+	}
 	p = strings.TrimLeft(p, "/")
 	cleaned := path.Clean(p)
 	if cleaned == "." || strings.HasPrefix(cleaned, "..") {
 		return true
 	}
-	return cleaned == "claims" ||
-		strings.HasPrefix(cleaned, "claims/") ||
-		cleaned == ".intent" ||
-		strings.HasPrefix(cleaned, ".intent/") ||
-		cleaned == ".intentgate.yml"
+	lower := strings.ToLower(cleaned)
+	return lower == "claims" ||
+		strings.HasPrefix(lower, "claims/") ||
+		lower == ".intent" ||
+		strings.HasPrefix(lower, ".intent/") ||
+		lower == ".intentgate.yml"
 }

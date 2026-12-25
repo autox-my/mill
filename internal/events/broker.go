@@ -104,6 +104,11 @@ func (b *Broker) Publish(ev Event) Event {
 
 // Subscribe returns any buffered matching events with Seq > afterSeq, a live event channel, and an unsubscribe function.
 func (b *Broker) Subscribe(afterSeq int64, filter Filter) ([]Event, <-chan Event, func()) {
+	if b == nil {
+		ch := make(chan Event)
+		close(ch)
+		return nil, ch, func() {}
+	}
 	sub := &subscriber{
 		filter: filter,
 		ch:     make(chan Event, 32),

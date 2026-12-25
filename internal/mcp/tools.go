@@ -322,7 +322,11 @@ func (s *Server) callClaimSlice(ctx context.Context, raw json.RawMessage) (any, 
 	if err := requireNonEmpty("owner", args.Owner); err != nil {
 		return nil, err
 	}
-	return s.store.ClaimSlice(ctx, args.SliceID, args.Owner, resolveTTL(args.TTLSec), time.Now().UTC())
+	ttl, err := resolveTTL(args.TTLSec)
+	if err != nil {
+		return nil, err
+	}
+	return s.store.ClaimSlice(ctx, args.SliceID, args.Owner, ttl, time.Now().UTC())
 }
 
 func (s *Server) callRenewLease(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -340,7 +344,11 @@ func (s *Server) callRenewLease(ctx context.Context, raw json.RawMessage) (any, 
 	if err := requireNonEmpty("owner", args.Owner); err != nil {
 		return nil, err
 	}
-	return s.store.RenewLease(ctx, args.SliceID, args.Owner, resolveTTL(args.TTLSec), time.Now().UTC())
+	ttl, err := resolveTTL(args.TTLSec)
+	if err != nil {
+		return nil, err
+	}
+	return s.store.RenewLease(ctx, args.SliceID, args.Owner, ttl, time.Now().UTC())
 }
 
 func (s *Server) callUpdateSlice(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -379,16 +387,24 @@ func (s *Server) callClaimNextSlice(ctx context.Context, raw json.RawMessage) (a
 	if err := requireNonEmpty("owner", args.Owner); err != nil {
 		return nil, err
 	}
-	if kc, ok := s.store.(kindClaimer); ok && strings.TrimSpace(args.Kind) != "" {
-		return kc.ClaimNextSliceWithKind(ctx, args.Repo, domain.SliceKind(args.Kind), args.Owner, resolveTTL(args.TTLSec), time.Now().UTC())
+	ttl, err := resolveTTL(args.TTLSec)
+	if err != nil {
+		return nil, err
 	}
-	return s.store.ClaimNextSlice(ctx, args.Repo, args.Owner, resolveTTL(args.TTLSec), time.Now().UTC())
+	if strings.TrimSpace(args.Kind) != "" {
+		kc, ok := s.store.(kindClaimer)
+		if !ok {
+			return nil, fmt.Errorf("%w: store does not support kind filtering", domain.ErrInvalidInput)
+		}
+		return kc.ClaimNextSliceWithKind(ctx, args.Repo, domain.SliceKind(args.Kind), args.Owner, ttl, time.Now().UTC())
+	}
+	return s.store.ClaimNextSlice(ctx, args.Repo, args.Owner, ttl, time.Now().UTC())
 }
 
 func (s *Server) callSetSliceNeeds(ctx context.Context, raw json.RawMessage) (any, error) {
 	var args struct {
-		SliceID string   `json:"slice_id"`
-		Needs   []string `json:"needs"`
+		SliceID string    `json:"slice_id"`
+		Needs   *[]string `json:"needs"`
 	}
 	if err := decodeArgs(raw, &args); err != nil {
 		return nil, err
@@ -396,7 +412,10 @@ func (s *Server) callSetSliceNeeds(ctx context.Context, raw json.RawMessage) (an
 	if err := requireNonEmpty("slice_id", args.SliceID); err != nil {
 		return nil, err
 	}
-	return s.store.SetSliceNeeds(ctx, args.SliceID, args.Needs, time.Now().UTC())
+	if args.Needs == nil {
+		return nil, &rpcError{Code: codeInvalidParams, Message: "missing required argument: needs"}
+	}
+	return s.store.SetSliceNeeds(ctx, args.SliceID, *args.Needs, time.Now().UTC())
 }
 
 func (s *Server) callBlockSlice(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -529,11 +548,11 @@ func requireNonEmpty(field, val string) error {
 	return nil
 }
 
-func resolveTTL(ttlSec *int) time.Duration {
+func resolveTTL(ttlSec *int) (time.Duration, error) {
 	if ttlSec == nil {
-		return defaultLeaseTTL
+		return defaultLeaseTTL, nil
 	}
-	return time.Duration(*ttlSec) * time.Second
+	return domain.ValidateTTLSeconds(*ttlSec)
 }
 
 func objectSchema(props map[string]any, required []string) map[string]any {

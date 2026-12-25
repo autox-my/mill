@@ -37,6 +37,25 @@ func ExtractSliceIDFromText(text string) (string, bool) {
 	return m[1], true
 }
 
+// ExtractSliceIDsFromText extracts all unique uppercase slice IDs (e.g. ["S-10", "S-11"])
+// from free-form text in order of appearance, avoiding lowercase false positives like "utf-8".
+func ExtractSliceIDsFromText(text string) []string {
+	matches := textSlicePattern.FindAllStringSubmatch(strings.TrimSpace(text), -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(matches))
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
+		if len(m) < 2 || seen[m[1]] {
+			continue
+		}
+		seen[m[1]] = true
+		out = append(out, m[1])
+	}
+	return out
+}
+
 // ResolveSliceID resolves an explicit slice ID or falls back to extracting one from branch.
 func ResolveSliceID(sliceID, branch string) string {
 	s := strings.TrimSpace(sliceID)
@@ -49,6 +68,9 @@ func ResolveSliceID(sliceID, branch string) string {
 		return s
 	}
 	b := strings.TrimSpace(branch)
+	if extracted, ok := ExtractSliceIDFromText(b); ok {
+		return extracted
+	}
 	if extracted, ok := ExtractSliceIDFromBranch(b); ok {
 		return extracted
 	}

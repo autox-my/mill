@@ -360,10 +360,46 @@ func EffectiveRisk(current RiskLevel, runs []RunEvent) RiskLevel {
 	return MaxRisk(current, ComputeRiskFloor(runs))
 }
 
+// ValidateSliceID checks that a slice identifier is non-empty, trimmed, and safe for URL/path routing.
+func ValidateSliceID(id string) error {
+	if strings.TrimSpace(id) == "" {
+		return fmt.Errorf("%w: slice id is required", ErrInvalidInput)
+	}
+	if strings.TrimSpace(id) != id {
+		return fmt.Errorf("%w: slice id must not contain leading or trailing whitespace", ErrInvalidInput)
+	}
+	if id == "." || id == ".." || strings.Contains(id, "..") || strings.ContainsAny(id, "/\\?#") {
+		return fmt.Errorf("%w: slice id %q contains path-unsafe characters", ErrInvalidInput, id)
+	}
+	for _, r := range id {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("%w: slice id must not contain control characters", ErrInvalidInput)
+		}
+	}
+	return nil
+}
+
+// ValidateInitialState checks that a slice created via external ingress starts in spec or locked.
+func ValidateInitialState(s SliceState) error {
+	if s == "" || s == StateSpec || s == StateLocked {
+		return nil
+	}
+	return fmt.Errorf("%w: initial slice state must be spec or locked (got %q)", ErrInvalidInput, s)
+}
+
+// ValidateTTLSeconds converts integer seconds to time.Duration while rejecting non-positive or int64-overflowing values.
+func ValidateTTLSeconds(ttlSeconds int) (time.Duration, error) {
+	const maxTTLSec = int64(math.MaxInt64) / int64(time.Second)
+	if ttlSeconds <= 0 || int64(ttlSeconds) > maxTTLSec {
+		return 0, fmt.Errorf("%w: ttl_seconds must be between 1 and %d", ErrInvalidInput, maxTTLSec)
+	}
+	return time.Duration(ttlSeconds) * time.Second, nil
+}
+
 // ValidateSliceCreate checks required fields for creating a new slice.
 func ValidateSliceCreate(s Slice) error {
-	if strings.TrimSpace(s.ID) == "" {
-		return fmt.Errorf("%w: slice id is required", ErrInvalidInput)
+	if err := ValidateSliceID(s.ID); err != nil {
+		return err
 	}
 	if strings.TrimSpace(s.Repo) == "" {
 		return fmt.Errorf("%w: repo is required", ErrInvalidInput)

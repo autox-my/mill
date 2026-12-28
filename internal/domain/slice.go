@@ -71,6 +71,31 @@ func NormalizeKind(k SliceKind) (SliceKind, error) {
 	return cleaned, nil
 }
 
+// FilterSlices filters slices by optional repo and kind (validating kind when non-empty).
+// Always returns a non-nil slice so JSON callers serialize empty results as [].
+func FilterSlices(slices []Slice, repo, kindRaw string) ([]Slice, error) {
+	repoFilter := strings.TrimSpace(repo)
+	var kindFilter SliceKind
+	if strings.TrimSpace(kindRaw) != "" {
+		norm, err := NormalizeKind(SliceKind(kindRaw))
+		if err != nil {
+			return nil, err
+		}
+		kindFilter = norm
+	}
+	out := make([]Slice, 0, len(slices))
+	for _, sl := range slices {
+		if repoFilter != "" && sl.Repo != repoFilter {
+			continue
+		}
+		if kindFilter != "" && sl.Kind != kindFilter {
+			continue
+		}
+		out = append(out, sl)
+	}
+	return out, nil
+}
+
 var (
 	ErrNotFound          = errors.New("not found")
 	ErrAlreadyExists     = errors.New("already exists")

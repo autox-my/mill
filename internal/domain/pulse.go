@@ -280,23 +280,16 @@ func buildPulseTakeaway(p FactoryPulse, hasStalled, nextIsHighRisk bool) string 
 
 // DiagnoseSlice produces a deterministic, read-only stall diagnosis from a slice and its run ledger.
 func DiagnoseSlice(sl Slice, runs []RunEvent, now time.Time) SliceDiagnosis {
-	nowUTC := now.UTC()
-	diag := SliceDiagnosis{
-		SliceID: sl.ID,
-		Signals: []string{},
-	}
+	leaseExpired := isLeaseExpiredAt(sl, now.UTC())
+	diag := SliceDiagnosis{SliceID: sl.ID}
+	aggregateRunFriction(runs, &diag)
+	diag.Signals = collectDiagnosisSignals(sl, diag, leaseExpired)
+	diag.Stalled = isSliceStalled(sl, diag, leaseExpired)
+	diag.Summary, diag.SuggestedAction = buildDiagnosisSummary(sl, diag, leaseExpired)
+	return diag
+}
 
-	if sl.BlockReason != "" {
-		diag.Signals = append(diag.Signals, "Blocked: "+strings.TrimSpace(sl.BlockReason))
-	}
-	if sl.State == StateRed || sl.LastVerdict == VerdictRed {
-		diag.Signals = append(diag.Signals, "Latest gate verdict is RED")
-	}
-	leaseExpired := isLeaseExpiredAt(sl, nowUTC)
-	if leaseExpired {
-		diag.Signals = append(diag.Signals, fmt.Sprintf("Active lease for %s expired", sl.Owner))
-	}
-
+func aggregateRunFriction(runs []RunEvent, diag *SliceDiagnosis) {
 	var (
 		lastFailureTime time.Time
 		lastFailureID   int64
@@ -313,26 +306,45 @@ func DiagnoseSlice(sl Slice, runs []RunEvent, now time.Time) SliceDiagnosis {
 			}
 		}
 	}
+}
+
+func collectDiagnosisSignals(sl Slice, diag SliceDiagnosis, leaseExpired bool) []string {
+	signals := []string{}
+	if sl.BlockReason != "" {
+		signals = append(signals, "Blocked: "+strings.TrimSpace(sl.BlockReason))
+	}
+	if sl.State == StateRed || sl.LastVerdict == VerdictRed {
+		signals = append(signals, "Latest gate verdict is RED")
+	}
+	if leaseExpired {
+		signals = append(signals, fmt.Sprintf("Active lease for %s expired", sl.Owner))
+	}
 	if diag.RedRuns > 0 {
-		diag.Signals = append(diag.Signals, fmt.Sprintf("%d RED run(s) recorded (last failure phase: %s)", diag.RedRuns, nonEmpty(diag.LastFailurePhase, "verify")))
+		signals = append(signals, fmt.Sprintf("%d RED run(s) recorded (last failure phase: %s)", diag.RedRuns, nonEmpty(diag.LastFailurePhase, "verify")))
 	}
 	if diag.TotalAmendments > 0 {
-		diag.Signals = append(diag.Signals, fmt.Sprintf("%d intent amendment(s) across runs", diag.TotalAmendments))
+		signals = append(signals, fmt.Sprintf("%d intent amendment(s) across runs", diag.TotalAmendments))
 	}
 	if diag.TotalFindings > 0 {
-		diag.Signals = append(diag.Signals, fmt.Sprintf("%d footprint finding(s) recorded", diag.TotalFindings))
+		signals = append(signals, fmt.Sprintf("%d footprint finding(s) recorded", diag.TotalFindings))
 	}
 	if sl.Attempt > 1 {
-		diag.Signals = append(diag.Signals, fmt.Sprintf("Attempt %d (multiple lease handoffs)", sl.Attempt))
+		signals = append(signals, fmt.Sprintf("Attempt %d (multiple lease handoffs)", sl.Attempt))
 	}
+	return signals
+}
 
-	if sl.State == StateMerged {
-		diag.Stalled = false
-	} else {
-		diag.Stalled = len(diag.Signals) > 0 && (sl.BlockReason != "" || sl.State == StateRed || sl.LastVerdict == VerdictRed || leaseExpired || diag.RedRuns > 0 || diag.TotalAmendments > 0 || diag.TotalFindings > 0)
+func isSliceStalled(sl Slice, diag SliceDiagnosis, leaseExpired bool) bool {
+	if sl.State == StateMerged || len(diag.Signals) == 0 {
+		return false
 	}
-	diag.Summary, diag.SuggestedAction = buildDiagnosisSummary(sl, diag, leaseExpired)
-	return diag
+	return sl.BlockReason != "" ||
+		sl.State == StateRed ||
+		sl.LastVerdict == VerdictRed ||
+		leaseExpired ||
+		diag.RedRuns > 0 ||
+		diag.TotalAmendments > 0 ||
+		diag.TotalFindings > 0
 }
 
 func isNewerFailure(ev RunEvent, currentPhase string, lastTime time.Time, lastID int64) bool {

@@ -280,56 +280,24 @@ func (s *Server) callListSlices(ctx context.Context, raw json.RawMessage) (any, 
 	if err := decodeArgs(raw, &args); err != nil {
 		return nil, err
 	}
-	var kindFilter domain.SliceKind
-	if strings.TrimSpace(args.Kind) != "" {
-		norm, err := domain.NormalizeKind(domain.SliceKind(args.Kind))
-		if err != nil {
-			return nil, err
-		}
-		kindFilter = norm
-	}
 	slices, err := s.store.ListSlices(ctx, args.State)
 	if err != nil {
 		return nil, err
 	}
-	if kindFilter != "" {
-		filtered := make([]domain.Slice, 0, len(slices))
-		for _, sl := range slices {
-			if sl.Kind == kindFilter {
-				filtered = append(filtered, sl)
-			}
-		}
-		slices = filtered
-	}
-	if slices == nil {
-		slices = []domain.Slice{}
-	}
-	return slices, nil
+	return domain.FilterSlices(slices, "", args.Kind)
 }
 
 func (s *Server) callClaimSlice(ctx context.Context, raw json.RawMessage) (any, error) {
-	var args struct {
-		SliceID string `json:"slice_id"`
-		Owner   string `json:"owner"`
-		TTLSec  *int   `json:"ttl_sec"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
-		return nil, err
-	}
-	if err := requireNonEmpty("slice_id", args.SliceID); err != nil {
-		return nil, err
-	}
-	if err := requireNonEmpty("owner", args.Owner); err != nil {
-		return nil, err
-	}
-	ttl, err := resolveTTL(args.TTLSec)
-	if err != nil {
-		return nil, err
-	}
-	return s.store.ClaimSlice(ctx, args.SliceID, args.Owner, ttl, time.Now().UTC())
+	return s.callLeaseOp(ctx, raw, s.store.ClaimSlice)
 }
 
 func (s *Server) callRenewLease(ctx context.Context, raw json.RawMessage) (any, error) {
+	return s.callLeaseOp(ctx, raw, s.store.RenewLease)
+}
+
+type leaseOpFunc func(ctx context.Context, id, owner string, ttl time.Duration, now time.Time) (domain.Slice, error)
+
+func (s *Server) callLeaseOp(ctx context.Context, raw json.RawMessage, op leaseOpFunc) (any, error) {
 	var args struct {
 		SliceID string `json:"slice_id"`
 		Owner   string `json:"owner"`
@@ -348,7 +316,7 @@ func (s *Server) callRenewLease(ctx context.Context, raw json.RawMessage) (any, 
 	if err != nil {
 		return nil, err
 	}
-	return s.store.RenewLease(ctx, args.SliceID, args.Owner, ttl, time.Now().UTC())
+	return op(ctx, args.SliceID, args.Owner, ttl, time.Now().UTC())
 }
 
 func (s *Server) callUpdateSlice(ctx context.Context, raw json.RawMessage) (any, error) {

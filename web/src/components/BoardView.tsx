@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import * as Collapsible from "@radix-ui/react-collapsible";
+import type { ReactNode } from "react";
 import { AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, CircleDot, Clock, FolderGit2, Link2, ShieldCheck, UserCheck } from "lucide-react";
 import type { FactoryPulse, HeatmapBucket, QuickFilter, Slice, SliceState, StatsSummary } from "@/types/mill";
+import { useClipboard } from "@/hooks/useClipboard";
 import { formatLease, formatState, isLeaseExpired, plural, riskRank, urgencyRank } from "@/lib/format";
 import { RiskBadge, VerdictBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,7 @@ const SECONDARY_LANES: LaneDef[] = [
   { key: "merged", title: "Merged", states: ["merged"] },
 ];
 
-export function matchesQuickFilter(sl: Slice, qf: QuickFilter, isSnapshot: boolean): boolean {
+function matchesQuickFilter(sl: Slice, qf: QuickFilter, isSnapshot: boolean): boolean {
   if (!qf) return true;
   if (qf === "ready_for_human") return sl.state === "ready_for_human";
   if (qf === "high_risk") return (sl.risk || "low") === "high" && sl.state !== "merged";
@@ -36,7 +36,7 @@ export function matchesQuickFilter(sl: Slice, qf: QuickFilter, isSnapshot: boole
   return true;
 }
 
-export function matchesSliceFilter(sl: Slice, repo: string, query: string, isSnapshot: boolean): boolean {
+function matchesSliceFilter(sl: Slice, repo: string, query: string, isSnapshot: boolean): boolean {
   if (repo && sl.repo !== repo) return false;
   if (!query) return true;
   const hay = [
@@ -90,14 +90,8 @@ export function BoardView({
   onOpenSlice,
   onAnnounce,
 }: BoardViewProps) {
-  const [coldCopyLabel, setColdCopyLabel] = useState("Copy");
-  const coldCopyTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (coldCopyTimerRef.current !== null) window.clearTimeout(coldCopyTimerRef.current);
-    };
-  }, []);
+  const { status: coldCopyStatus, copy: copyColdStart } = useClipboard(1400);
+  const coldCopyLabel = coldCopyStatus === "copied" ? "Copied" : coldCopyStatus === "error" ? "Copy failed" : "Copy";
 
   const q = searchQuery.trim().toLowerCase();
   const sliceMap = new Map(slices.map((s) => [s.id, s]));
@@ -131,16 +125,8 @@ export function BoardView({
   };
 
   const handleCopyColdStart = async () => {
-    try {
-      await navigator.clipboard.writeText(COLD_START_CMD);
-      setColdCopyLabel("Copied");
-      onAnnounce("Copied slice create command");
-    } catch {
-      setColdCopyLabel("Copy failed");
-      onAnnounce("Failed to copy slice create command");
-    }
-    if (coldCopyTimerRef.current !== null) window.clearTimeout(coldCopyTimerRef.current);
-    coldCopyTimerRef.current = window.setTimeout(() => setColdCopyLabel("Copy"), 1400);
+    const ok = await copyColdStart(COLD_START_CMD);
+    onAnnounce(ok ? "Copied slice create command" : "Failed to copy slice create command");
   };
 
   return (
@@ -301,13 +287,16 @@ export function BoardView({
           const items = visible.filter((sl) => laneDef.states.includes(sl.state));
           const isOpen = openSecondary[laneDef.key] ?? (hasFilters && items.length > 0);
           const hiddenCount = hasFilters ? allInLane.length - items.length : 0;
+          const panelId = `secondary-lane-${laneDef.key}`;
           return (
-            <Collapsible.Root
-              key={laneDef.key}
-              open={isOpen}
-              onOpenChange={(next) => onToggleSecondary(laneDef.key, next)}
-            >
-              <Collapsible.Trigger className="flex w-full cursor-pointer items-center justify-between py-2.5 text-left text-[13px] font-medium text-[var(--ink)] transition-colors hover:text-[var(--accent)] select-none">
+            <div key={laneDef.key}>
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                onClick={() => onToggleSecondary(laneDef.key, !isOpen)}
+                className="flex w-full cursor-pointer items-center justify-between py-2.5 text-left text-[13px] font-medium text-[var(--ink)] transition-colors hover:text-[var(--accent)] select-none"
+              >
                 <span className="inline-flex items-center gap-2">
                   <ChevronRight
                     className={cn(
@@ -322,56 +311,58 @@ export function BoardView({
                   {plural(items.length, "slice", "slices")}
                   {hiddenCount > 0 ? ` · ${hiddenCount} hidden` : ""}
                 </span>
-              </Collapsible.Trigger>
-              <Collapsible.Content className="pb-3">
-                {items.length === 0 ? (
-                  <p className="py-2 pl-5 text-[13px] text-[var(--muted)]">
-                    {hiddenCount > 0
-                      ? `No matching slices (${hiddenCount} hidden by filters)`
-                      : "No slices"}
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
-                    {items.map((sl) => {
-                      const lease = formatLease(sl, isSnapshot);
-                      const risk = sl.risk || "low";
-                      const unmet = (sl.needs ?? []).filter((dep) => sliceMap.get(dep)?.state !== "merged");
-                      return (
-                        <button
-                          key={sl.id}
-                          type="button"
-                          data-slice-id={sl.id}
-                          onClick={() => onOpenSlice(sl)}
-                          className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-2 py-2 text-left transition-colors hover:bg-[var(--surface)]"
-                        >
-                          <div className="flex min-w-0 flex-1 items-baseline gap-3">
-                            <span className="shrink-0 font-mono text-[12px] font-medium text-[var(--accent)]">
-                              {sl.id}
-                            </span>
-                            <span className="min-w-0 truncate text-[13px] text-[var(--ink)]">
-                              {sl.title}
-                            </span>
-                            {unmet.length > 0 && (
-                              <span className="shrink-0 font-mono text-[11px] text-[var(--amber)]">
-                                needs {unmet.join(", ")}
+              </button>
+              {isOpen && (
+                <div id={panelId} className="pb-3">
+                  {items.length === 0 ? (
+                    <p className="py-2 pl-5 text-[13px] text-[var(--muted)]">
+                      {hiddenCount > 0
+                        ? `No matching slices (${hiddenCount} hidden by filters)`
+                        : "No slices"}
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
+                      {items.map((sl) => {
+                        const lease = formatLease(sl, isSnapshot);
+                        const risk = sl.risk || "low";
+                        const unmet = (sl.needs ?? []).filter((dep) => sliceMap.get(dep)?.state !== "merged");
+                        return (
+                          <button
+                            key={sl.id}
+                            type="button"
+                            data-slice-id={sl.id}
+                            onClick={() => onOpenSlice(sl)}
+                            className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-2 py-2 text-left transition-colors hover:bg-[var(--surface)]"
+                          >
+                            <div className="flex min-w-0 flex-1 items-baseline gap-3">
+                              <span className="shrink-0 font-mono text-[12px] font-medium text-[var(--accent)]">
+                                {sl.id}
                               </span>
-                            )}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-3 font-mono text-[12px] text-[var(--muted)]">
-                            <span className="hidden sm:inline">{sl.repo}</span>
-                            {(risk === "medium" || risk === "high") && <RiskBadge risk={risk} />}
-                            {sl.last_verdict && sl.last_verdict !== "pending" && (
-                              <VerdictBadge verdict={sl.last_verdict} />
-                            )}
-                            <span>{lease.text}</span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </Collapsible.Content>
-            </Collapsible.Root>
+                              <span className="min-w-0 truncate text-[13px] text-[var(--ink)]">
+                                {sl.title}
+                              </span>
+                              {unmet.length > 0 && (
+                                <span className="shrink-0 font-mono text-[11px] text-[var(--amber)]">
+                                  needs {unmet.join(", ")}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-3 font-mono text-[12px] text-[var(--muted)]">
+                              <span className="hidden sm:inline">{sl.repo}</span>
+                              {(risk === "medium" || risk === "high") && <RiskBadge risk={risk} />}
+                              {sl.last_verdict && sl.last_verdict !== "pending" && (
+                                <VerdictBadge verdict={sl.last_verdict} />
+                              )}
+                              <span>{lease.text}</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           );
         })}
       </div>

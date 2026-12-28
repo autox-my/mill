@@ -37,7 +37,7 @@ export async function apiFetch<T>(
   return (await res.json()) as T;
 }
 
-export interface SyncResult {
+interface SyncResult {
   stats?: StatsSummary;
   slices?: Slice[];
   runs?: RunEvent[];

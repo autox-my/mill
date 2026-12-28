@@ -64,7 +64,7 @@ export function isLeaseExpired(sl: Slice, isSnapshot: boolean, nowMs = Date.now(
   return Date.parse(sl.lease_expires_at) <= nowMs;
 }
 
-export interface LeaseDisplay {
+interface LeaseDisplay {
   text: string;
   level: "ok" | "warn" | "expired";
 }

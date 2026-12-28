@@ -48,7 +48,6 @@ _Generated from `web/src/index.css` by `node scripts/gen-design-docs.mjs`. Do no
 | `--font-mono` | `"Geist Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace` | _(inherited)_ |
 | `--radius` | `4px` | _(inherited)_ |
 | `--radius-md` | `6px` | _(inherited)_ |
-| `--radius-lg` | `8px` | _(inherited)_ |
 <!-- END GENERATED:TOKENS -->
 
 ### Semantic Token Roles
@@ -85,7 +84,6 @@ _Generated from `web/src/components/ui/*.tsx` and `web/src/types/mill.ts` by `no
 | `RiskBadge` | `ui/badge.tsx` | `className?` | `string` | — |
 | `Button` | `ui/button.tsx` | `variant?` | `"primary" \| "ghost" \| "danger" \| "link"` | `"ghost"` |
 | `Button` | `ui/button.tsx` | `size?` | `"default" \| "sm" \| "icon"` | `"default"` |
-| `Button` | `ui/button.tsx` | `asChild?` | `boolean` | `false` |
 | `Button` | `ui/button.tsx` | `...props` | `ButtonHTMLAttributes<HTMLButtonElement>` | — |
 | `NumberTicker` | `ui/number-ticker.tsx` | `value` | `number` | — |
 | `NumberTicker` | `ui/number-ticker.tsx` | `format?` | `(n: number) => string` | — |
@@ -102,7 +100,6 @@ _Generated from `web/src/components/ui/*.tsx` and `web/src/types/mill.ts` by `no
 | `SelectContent` | `ui/select.tsx` | `...props` | `Radix SelectPrimitive.ContentProps` | — |
 | `SelectItem` | `ui/select.tsx` | `...props` | `Radix SelectPrimitive.ItemProps` | — |
 | `Sheet` | `ui/sheet.tsx` | `...props` | `Radix DialogPrimitive.Root` | — |
-| `SheetTrigger` | `ui/sheet.tsx` | `...props` | `Radix DialogPrimitive.Trigger` | — |
 | `SheetClose` | `ui/sheet.tsx` | `...props` | `Radix DialogPrimitive.Close` | — |
 | `SheetTitle` | `ui/sheet.tsx` | `...props` | `Radix DialogPrimitive.Title` | — |
 | `SheetDescription` | `ui/sheet.tsx` | `...props` | `Radix DialogPrimitive.Description` | — |

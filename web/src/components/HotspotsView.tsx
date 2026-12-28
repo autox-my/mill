@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
 import type { ObserverReport, Slice, StatsSummary } from "@/types/mill";
 import { formatCost, formatDuration, formatTokens } from "@/lib/format";
+import { useClipboard } from "@/hooks/useClipboard";
 import { Button } from "@/components/ui/button";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { cn } from "@/lib/utils";
@@ -20,15 +20,9 @@ export function HotspotsView({
   onOpenSlice,
   onAnnounce,
 }: HotspotsViewProps) {
-  const [copyLabel, setCopyLabel] = useState("Copy report JSON");
-  const copyTimerRef = useRef<number | null>(null);
+  const { status: copyStatus, copy: copyReport } = useClipboard(1400);
+  const copyLabel = copyStatus === "copied" ? "Copied JSON" : copyStatus === "error" ? "Copy failed" : "Copy report JSON";
   const sliceMap = new Map(slices.map((s) => [s.id, s]));
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    };
-  }, []);
 
   const s = stats ?? {
     total_slices: 0,
@@ -55,16 +49,8 @@ export function HotspotsView({
 
   const handleCopyReport = async () => {
     if (!report) return;
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
-      setCopyLabel("Copied JSON");
-      onAnnounce("Copied observer report JSON");
-    } catch {
-      setCopyLabel("Copy failed");
-      onAnnounce("Failed to copy observer report JSON");
-    }
-    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => setCopyLabel("Copy report JSON"), 1400);
+    const ok = await copyReport(JSON.stringify(report, null, 2));
+    onAnnounce(ok ? "Copied observer report JSON" : "Failed to copy observer report JSON");
   };
 
   return (

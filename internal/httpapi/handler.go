@@ -144,11 +144,6 @@ func (s *server) isConfigured() bool {
 	return s.apiToken != "" && s.store != nil
 }
 
-func (s *server) isAuthenticated(r *http.Request) bool {
-	_, method := s.authenticate(r)
-	return method != ""
-}
-
 func (s *server) authenticate(r *http.Request) (user, method string) {
 	if tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && tok != "" {
 		if subtle.ConstantTimeCompare([]byte(tok), []byte(s.apiToken)) == 1 {
@@ -275,33 +270,15 @@ func isSecureRequest(r *http.Request) bool {
 
 func (s *server) handleListSlices(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	stateFilter := q.Get("state")
-	repoFilter := strings.TrimSpace(q.Get("repo"))
-	kindRaw := strings.TrimSpace(q.Get("kind"))
-	var kindFilter domain.SliceKind
-	if kindRaw != "" {
-		norm, err := domain.NormalizeKind(domain.SliceKind(kindRaw))
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		kindFilter = norm
-	}
-
-	items, err := s.store.ListSlices(r.Context(), stateFilter)
+	items, err := s.store.ListSlices(r.Context(), q.Get("state"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := make([]domain.Slice, 0, len(items))
-	for _, sl := range items {
-		if repoFilter != "" && sl.Repo != repoFilter {
-			continue
-		}
-		if kindFilter != "" && sl.Kind != kindFilter {
-			continue
-		}
-		out = append(out, sl)
+	out, err := domain.FilterSlices(items, q.Get("repo"), q.Get("kind"))
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -736,25 +713,24 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	dec := json.NewDecoder(r.Body)
 	if err := dec.Decode(dst); err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("request body exceeds 1 MiB limit"))
-			return false
-		}
-		writeJSON(w, http.StatusBadRequest, errorBody("invalid json body"))
+		writeDecodeError(w, err)
 		return false
 	}
 	var trailing any
 	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("request body exceeds 1 MiB limit"))
-			return false
-		}
-		writeJSON(w, http.StatusBadRequest, errorBody("invalid json body"))
+		writeDecodeError(w, err)
 		return false
 	}
 	return true
+}
+
+func writeDecodeError(w http.ResponseWriter, err error) {
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		writeJSON(w, http.StatusRequestEntityTooLarge, errorBody("request body exceeds 1 MiB limit"))
+		return
+	}
+	writeJSON(w, http.StatusBadRequest, errorBody("invalid json body"))
 }
 
 func writeError(w http.ResponseWriter, err error) {

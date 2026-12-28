@@ -233,35 +233,21 @@ func cmdSliceList(dbPath string, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	var kindFilter domain.SliceKind
-	if strings.TrimSpace(*kind) != "" {
-		norm, err := domain.NormalizeKind(domain.SliceKind(*kind))
-		if err != nil {
-			fmt.Fprintf(stderr, "slice list: %v\n", err)
-			return 1
-		}
-		kindFilter = norm
-	}
-
 	st, ok := openStore(dbPath, stderr)
 	if !ok {
 		return 1
 	}
 	defer st.Close()
 
-	slices, err := st.ListSlices(context.Background(), *state)
+	rawSlices, err := st.ListSlices(context.Background(), *state)
 	if err != nil {
 		fmt.Fprintf(stderr, "slice list: %v\n", err)
 		return 1
 	}
-	if kindFilter != "" {
-		filtered := make([]domain.Slice, 0, len(slices))
-		for _, sl := range slices {
-			if sl.Kind == kindFilter {
-				filtered = append(filtered, sl)
-			}
-		}
-		slices = filtered
+	slices, err := domain.FilterSlices(rawSlices, "", *kind)
+	if err != nil {
+		fmt.Fprintf(stderr, "slice list: %v\n", err)
+		return 1
 	}
 	if *asJSON {
 		return writeJSON(stdout, stderr, slices)

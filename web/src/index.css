@@ -29,7 +29,6 @@
   --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --radius: 4px;
   --radius-md: 6px;
-  --radius-lg: 8px;
 }
 
 @media (prefers-color-scheme: dark) {

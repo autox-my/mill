@@ -28,7 +28,7 @@ const SECONDARY_LANES: LaneDef[] = [
   { key: "merged", title: "Merged", states: ["merged"] },
 ];
 
-export function matchesQuickFilter(sl: Slice, qf: QuickFilter, isSnapshot: boolean): boolean {
+function matchesQuickFilter(sl: Slice, qf: QuickFilter, isSnapshot: boolean): boolean {
   if (!qf) return true;
   if (qf === "ready_for_human") return sl.state === "ready_for_human";
   if (qf === "high_risk") return (sl.risk || "low") === "high" && sl.state !== "merged";
@@ -36,7 +36,7 @@ export function matchesQuickFilter(sl: Slice, qf: QuickFilter, isSnapshot: boole
   return true;
 }
 
-export function matchesSliceFilter(sl: Slice, repo: string, query: string, isSnapshot: boolean): boolean {
+function matchesSliceFilter(sl: Slice, repo: string, query: string, isSnapshot: boolean): boolean {
   if (repo && sl.repo !== repo) return false;
   if (!query) return true;
   const hay = [

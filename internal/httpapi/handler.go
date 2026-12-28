@@ -144,11 +144,6 @@ func (s *server) isConfigured() bool {
 	return s.apiToken != "" && s.store != nil
 }
 
-func (s *server) isAuthenticated(r *http.Request) bool {
-	_, method := s.authenticate(r)
-	return method != ""
-}
-
 func (s *server) authenticate(r *http.Request) (user, method string) {
 	if tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && tok != "" {
 		if subtle.ConstantTimeCompare([]byte(tok), []byte(s.apiToken)) == 1 {

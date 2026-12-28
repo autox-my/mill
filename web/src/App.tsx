@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Columns3, Flame, Moon, RefreshCw, ScrollText, Sun, User } from "lucide-react";
-import type { ObserverReport, QuickFilter, RunEvent, SessionInfo, Slice, StatsSummary, ViewTab } from "@/types/mill";
-import { ApiError, apiFetch, fetchAllDashboardData } from "@/lib/api";
+import type { ViewTab } from "@/types/mill";
+import { apiFetch } from "@/lib/api";
+import { useDashboardSync } from "@/hooks/useDashboardSync";
+import { useUrlFilters } from "@/hooks/useUrlFilters";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { HelpPopover } from "@/components/HelpPopover";
@@ -11,7 +13,6 @@ import { HotspotsView } from "@/components/HotspotsView";
 import { SliceDrawer } from "@/components/SliceDrawer";
 import { cn } from "@/lib/utils";
 
-type AuthPhase = "booting" | "boot_error" | "login" | "ready";
 type ThemeMode = "light" | "dark";
 
 const TABS: { id: ViewTab; label: string; icon: typeof Columns3 }[] = [
@@ -29,79 +30,70 @@ function getInitialTheme(): ThemeMode {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-function readInitialURL() {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const v = params.get("view");
-    const view: ViewTab = v === "ledger" || v === "hotspots" ? v : "board";
-    const f = params.get("filter");
-    const quickFilter: QuickFilter =
-      f === "ready_for_human" || f === "high_risk" || f === "expired" ? f : "";
-    return {
-      view,
-      repo: params.get("repo") ?? "",
-      query: params.get("q") ?? "",
-      quickFilter,
-      exceptionsOnly: params.get("exceptions") === "1",
-      sliceId: params.get("slice") ?? "",
-    };
-  } catch {
-    return {
-      view: "board" as ViewTab,
-      repo: "",
-      query: "",
-      quickFilter: "" as QuickFilter,
-      exceptionsOnly: false,
-      sliceId: "",
-    };
-  }
-}
-
 export function App() {
   const isSnapshot = Boolean(window.__MILL_BOOTSTRAP__);
-  const initialURL = useMemo(readInitialURL, []);
 
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
-  const [phase, setPhase] = useState<AuthPhase>(isSnapshot ? "ready" : "booting");
-  const [authMethod, setAuthMethod] = useState<string>("");
-  const [authUser, setAuthUser] = useState<string>("");
-  const [bootErrMsg, setBootErrMsg] = useState("");
-  const [loginError, setLoginError] = useState("");
   const [tokenInput, setTokenInput] = useState("");
   const [submittingLogin, setSubmittingLogin] = useState(false);
-
-  const [view, setView] = useState<ViewTab>(initialURL.view);
-  const [repoFilter, setRepoFilter] = useState(initialURL.repo);
-  const [searchQuery, setSearchQuery] = useState(initialURL.query);
-  const [quickFilter, setQuickFilter] = useState<QuickFilter>(initialURL.quickFilter);
-  const [exceptionsOnly, setExceptionsOnly] = useState(initialURL.exceptionsOnly);
-  const [openSecondary, setOpenSecondary] = useState<Record<string, boolean>>({});
-  const [activeSliceId, setActiveSliceId] = useState<string | null>(initialURL.sliceId || null);
-  const [sliceHistory, setSliceHistory] = useState<string[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
-
-  const [stats, setStats] = useState<StatsSummary | null>(window.__MILL_BOOTSTRAP__?.stats ?? null);
-  const [slices, setSlices] = useState<Slice[]>(window.__MILL_BOOTSTRAP__?.slices ?? []);
-  const [runs, setRuns] = useState<RunEvent[]>(window.__MILL_BOOTSTRAP__?.runs ?? []);
-  const [report, setReport] = useState<ObserverReport | null>(window.__MILL_BOOTSTRAP__?.report ?? null);
-  const [hasLoadedSlices, setHasLoadedSlices] = useState(isSnapshot);
-
-  const [syncing, setSyncing] = useState(false);
-  const [sseState, setSseState] = useState<"connecting" | "live" | "reconnecting">("connecting");
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  const [syncErr, setSyncErr] = useState<string | null>(null);
-  const [pollTick, setPollTick] = useState(0);
-  const [, setClockTick] = useState(0);
   const [srMsg, setSrMsg] = useState("");
 
   const searchRef = useRef<HTMLInputElement>(null);
-  const syncingRef = useRef(false);
-  const activeSliceIdRef = useRef<string | null>(activeSliceId);
-  activeSliceIdRef.current = activeSliceId;
+  const activeSliceIdRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    setOpenSecondary({});
-  }, [repoFilter, searchQuery, quickFilter]);
+  const announceSR = useCallback((msg: string) => {
+    setSrMsg("");
+    window.setTimeout(() => setSrMsg(msg), 10);
+  }, []);
+
+  const {
+    phase,
+    setPhase,
+    authMethod,
+    authUser,
+    bootErrMsg,
+    loginError,
+    setLoginError,
+    stats,
+    slices,
+    runs,
+    report,
+    hasLoadedSlices,
+    syncing,
+    sseState,
+    lastSyncedAt,
+    syncErr,
+    pollTick,
+    refreshAll,
+    bootSession,
+  } = useDashboardSync(isSnapshot, activeSliceIdRef, announceSR);
+
+  const {
+    view,
+    setView,
+    repoFilter,
+    setRepoFilter,
+    searchQuery,
+    setSearchQuery,
+    quickFilter,
+    setQuickFilter,
+    exceptionsOnly,
+    setExceptionsOnly,
+    openSecondary,
+    setOpenSecondary,
+    activeSliceId,
+    setActiveSliceId,
+    sliceHistory,
+    openRootSlice,
+    openChildSlice,
+    navigateBackSlice,
+    closeSlice,
+    hasClearableFilters,
+    clearFilters,
+  } = useUrlFilters(isSnapshot, phase === "ready");
+
+  activeSliceIdRef.current = activeSliceId;
 
   useEffect(() => {
     const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -115,155 +107,12 @@ export function App() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  const announceSR = useCallback((msg: string) => {
-    setSrMsg("");
-    window.setTimeout(() => setSrMsg(msg), 10);
-  }, []);
-
   const toggleTheme = () => {
     const next: ThemeMode = theme === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
     localStorage.setItem("mill_theme", next);
     setTheme(next);
   };
-
-  const refreshAll = useCallback(async (announce = false) => {
-    if (isSnapshot || syncingRef.current) return;
-    syncingRef.current = true;
-    setSyncing(true);
-    try {
-      const res = await fetchAllDashboardData();
-      if (res.unauthorized) {
-        const pendingSlice = activeSliceIdRef.current;
-        setLoginError(
-          pendingSlice
-            ? `Session expired. Sign in again to return to ${pendingSlice}.`
-            : "Session expired. Sign in again to continue."
-        );
-        setPhase("login");
-        return;
-      }
-      if (res.stats !== undefined) setStats(res.stats);
-      if (res.slices !== undefined) {
-        setSlices(res.slices);
-        setHasLoadedSlices(true);
-      }
-      if (res.runs !== undefined) setRuns(res.runs);
-      if (res.report !== undefined) setReport(res.report);
-      if (res.anyFulfilled) {
-        setLastSyncedAt(new Date().toLocaleTimeString());
-        setPollTick((n) => n + 1);
-      }
-      if (res.failedLabels.length > 0) {
-        setSyncErr(`Sync issue (${res.failedLabels.join(", ")})`);
-        if (announce) announceSR(`Refresh partially failed: ${res.failedLabels.join(", ")}`);
-      } else {
-        setSyncErr(null);
-        if (announce) announceSR("Dashboard refreshed");
-      }
-    } finally {
-      syncingRef.current = false;
-      setSyncing(false);
-    }
-  }, [isSnapshot, announceSR]);
-
-  const bootSession = useCallback(async () => {
-    if (isSnapshot) return;
-    setPhase("booting");
-    setBootErrMsg("");
-    try {
-      const info = await apiFetch<SessionInfo>("/auth/session", { skipAuthRedirect: true });
-      setAuthMethod(info?.auth_method ?? "");
-      setAuthUser(info?.user ?? "");
-      setPhase("ready");
-      await refreshAll();
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setAuthMethod("");
-        setAuthUser("");
-        setLoginError("");
-        setPhase("login");
-      } else {
-        setBootErrMsg(err instanceof Error ? err.message : "Network error");
-        setPhase("boot_error");
-      }
-    }
-  }, [isSnapshot, refreshAll]);
-
-  useEffect(() => {
-    if (!isSnapshot) {
-      void bootSession();
-    }
-  }, [isSnapshot, bootSession]);
-
-  // Live SSE subscription (/events) with 30s fallback safety poll
-  useEffect(() => {
-    if (isSnapshot || phase !== "ready") return;
-    let debounceTimer: number | null = null;
-    const triggerRefresh = () => {
-      if (document.hidden) return;
-      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
-      debounceTimer = window.setTimeout(() => void refreshAll(), 200);
-    };
-
-    let es: EventSource | null = null;
-    if (typeof EventSource !== "undefined") {
-      setSseState("connecting");
-      es = new EventSource("/events");
-      es.onopen = () => setSseState("live");
-      es.onerror = () => setSseState("reconnecting");
-      const eventTypes = [
-        "slice.created",
-        "slice.claimed",
-        "slice.renewed",
-        "slice.updated",
-        "slice.blocked",
-        "slice.needs_updated",
-        "run.recorded",
-      ];
-      for (const t of eventTypes) {
-        es.addEventListener(t, triggerRefresh);
-      }
-    }
-
-    const fallbackId = window.setInterval(() => {
-      if (!document.hidden) void refreshAll();
-    }, 30000);
-
-    return () => {
-      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
-      es?.close();
-      window.clearInterval(fallbackId);
-    };
-  }, [isSnapshot, phase, refreshAll]);
-
-  // Lightweight 30s local tick so lease countdowns stay truthful even during syncErr
-  useEffect(() => {
-    if (isSnapshot || phase !== "ready") return;
-    const id = window.setInterval(() => {
-      if (!document.hidden) setClockTick((n) => n + 1);
-    }, 30000);
-    return () => window.clearInterval(id);
-  }, [isSnapshot, phase]);
-
-  // Sync URL query params for team deep-linking
-  useEffect(() => {
-    if (isSnapshot || phase !== "ready") return;
-    try {
-      const params = new URLSearchParams();
-      if (view !== "board") params.set("view", view);
-      if (repoFilter) params.set("repo", repoFilter);
-      if (searchQuery.trim()) params.set("q", searchQuery.trim());
-      if (quickFilter) params.set("filter", quickFilter);
-      if (exceptionsOnly) params.set("exceptions", "1");
-      if (activeSliceId) params.set("slice", activeSliceId);
-      const qs = params.toString();
-      const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-      history.replaceState(null, "", nextUrl);
-    } catch {
-      // ignore in sandboxed origins
-    }
-  }, [isSnapshot, phase, view, repoFilter, searchQuery, quickFilter, exceptionsOnly, activeSliceId]);
 
   const repos = useMemo(
     () => [...new Set(slices.map((s) => s.repo).filter(Boolean))].sort(),
@@ -279,32 +128,6 @@ export function App() {
     const prevId = sliceHistory.length > 0 ? sliceHistory[sliceHistory.length - 1] : null;
     return prevId ? slices.find((s) => s.id === prevId) ?? null : null;
   }, [slices, sliceHistory]);
-
-  const openRootSlice = useCallback((sl: Slice) => {
-    setSliceHistory([]);
-    setActiveSliceId(sl.id);
-  }, []);
-
-  const openChildSlice = useCallback((sl: Slice) => {
-    if (activeSliceId && activeSliceId !== sl.id) {
-      setSliceHistory((prev) => [...prev, activeSliceId]);
-    }
-    setActiveSliceId(sl.id);
-  }, [activeSliceId]);
-
-  const navigateBackSlice = useCallback(() => {
-    setSliceHistory((prev) => {
-      if (prev.length === 0) return prev;
-      const next = prev.slice(0, -1);
-      setActiveSliceId(prev[prev.length - 1]);
-      return next;
-    });
-  }, []);
-
-  const closeSlice = useCallback(() => {
-    setActiveSliceId(null);
-    setSliceHistory([]);
-  }, []);
 
   const missingSliceId = activeSliceId && hasLoadedSlices && !activeSlice ? activeSliceId : null;
 
@@ -364,20 +187,6 @@ export function App() {
     setActiveSliceId(null);
     setLoginError("");
     setPhase("login");
-  };
-
-  const hasClearableFilters = Boolean(
-    repoFilter ||
-      searchQuery.trim() ||
-      (view === "board" && quickFilter) ||
-      (view === "ledger" && exceptionsOnly)
-  );
-
-  const clearFilters = () => {
-    setRepoFilter("");
-    setSearchQuery("");
-    if (view === "board") setQuickFilter("");
-    if (view === "ledger") setExceptionsOnly(false);
   };
 
   const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {

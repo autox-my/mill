@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, ArrowLeft, Check, Clock, Copy, FileCheck2, Fol
 import type { RunEvent, Slice, SliceDiagnosis } from "@/types/mill";
 import { apiFetch, fetchSliceDiagnosis } from "@/lib/api";
 import { formatDuration, formatLease, formatRunTime, formatState, isLeaseExpired, plural } from "@/lib/format";
+import { useClipboard } from "@/hooks/useClipboard";
 import { RiskBadge, VerdictBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -535,27 +536,11 @@ function InlineCopyButton({
   ariaLabel: string;
   onAnnounce: (msg: string) => void;
 }) {
-  const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    };
-  }, []);
+  const { status, copy } = useClipboard(1600);
 
   const handleCopy = async () => {
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
-      await navigator.clipboard.writeText(copyText);
-      setStatus("copied");
-      onAnnounce(`${ariaLabel}: Copied`);
-    } catch {
-      setStatus("error");
-      onAnnounce(`${ariaLabel}: Copy failed`);
-    }
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => setStatus("idle"), 1600);
+    const ok = await copy(copyText);
+    onAnnounce(ok ? `${ariaLabel}: Copied` : `${ariaLabel}: Copy failed`);
   };
 
   return (
@@ -591,35 +576,25 @@ function CommandRow({
   primary?: boolean;
   onAnnounce: (msg: string) => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const { status, copy } = useClipboard(1400);
+  const copied = status === "copied";
   const codeRef = useRef<HTMLElement>(null);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    };
-  }, []);
 
   const handleCopy = async () => {
     if (!copyText) return;
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
-      await navigator.clipboard.writeText(copyText);
-      setCopied(true);
+    const ok = await copy(copyText);
+    if (ok) {
       onAnnounce(`${title}: Copied`);
-    } catch {
-      if (codeRef.current) {
-        const range = document.createRange();
-        range.selectNodeContents(codeRef.current);
-        const sel = window.getSelection();
-        sel?.removeAllRanges();
-        sel?.addRange(range);
-      }
-      onAnnounce(`${title}: Clipboard unavailable, command selected`);
+      return;
     }
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => setCopied(false), 1400);
+    if (codeRef.current) {
+      const range = document.createRange();
+      range.selectNodeContents(codeRef.current);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    }
+    onAnnounce(`${title}: Clipboard unavailable, command selected`);
   };
 
   return (

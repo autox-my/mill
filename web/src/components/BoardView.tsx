@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import { AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, CircleDot, Clock, FolderGit2, Link2, ShieldCheck, UserCheck } from "lucide-react";
 import type { FactoryPulse, HeatmapBucket, QuickFilter, Slice, SliceState, StatsSummary } from "@/types/mill";
+import { useClipboard } from "@/hooks/useClipboard";
 import { formatLease, formatState, isLeaseExpired, plural, riskRank, urgencyRank } from "@/lib/format";
 import { RiskBadge, VerdictBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -90,14 +91,8 @@ export function BoardView({
   onOpenSlice,
   onAnnounce,
 }: BoardViewProps) {
-  const [coldCopyLabel, setColdCopyLabel] = useState("Copy");
-  const coldCopyTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (coldCopyTimerRef.current !== null) window.clearTimeout(coldCopyTimerRef.current);
-    };
-  }, []);
+  const { status: coldCopyStatus, copy: copyColdStart } = useClipboard(1400);
+  const coldCopyLabel = coldCopyStatus === "copied" ? "Copied" : coldCopyStatus === "error" ? "Copy failed" : "Copy";
 
   const q = searchQuery.trim().toLowerCase();
   const sliceMap = new Map(slices.map((s) => [s.id, s]));
@@ -131,16 +126,8 @@ export function BoardView({
   };
 
   const handleCopyColdStart = async () => {
-    try {
-      await navigator.clipboard.writeText(COLD_START_CMD);
-      setColdCopyLabel("Copied");
-      onAnnounce("Copied slice create command");
-    } catch {
-      setColdCopyLabel("Copy failed");
-      onAnnounce("Failed to copy slice create command");
-    }
-    if (coldCopyTimerRef.current !== null) window.clearTimeout(coldCopyTimerRef.current);
-    coldCopyTimerRef.current = window.setTimeout(() => setColdCopyLabel("Copy"), 1400);
+    const ok = await copyColdStart(COLD_START_CMD);
+    onAnnounce(ok ? "Copied slice create command" : "Failed to copy slice create command");
   };
 
   return (
